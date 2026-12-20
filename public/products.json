@@ -1,0 +1,69 @@
+[
+  {
+    "id": "chilli",
+    "name": "Chilli Powder",
+    "size": "100 g",
+    "category": "Ground Spices",
+    "description": "A bold, warming chilli powder for curries, marinades and everyday tadkas."
+  },
+  {
+    "id": "turmeric",
+    "name": "Turmeric Powder",
+    "size": "100 g",
+    "category": "Ground Spices",
+    "description": "Bring golden colour and gentle earthiness to dal, sabzi and rice."
+  },
+  {
+    "id": "cumin",
+    "name": "Cumin Powder",
+    "size": "100 g",
+    "category": "Ground Spices",
+    "description": "Warm, earthy ground jeera for raita, chaats and slow-cooked gravies."
+  },
+  {
+    "id": "seeds",
+    "name": "Cumin Seeds",
+    "size": "Weight on request",
+    "category": "Whole Spices",
+    "description": "Bloom whole jeera in hot oil or ghee for a fragrant base.",
+    "image": "cumin-match-hd.webp"
+  },
+  {
+    "id": "guntur",
+    "name": "Guntur Chilli Powder",
+    "size": "5 kg",
+    "category": "Ground Spices",
+    "description": "A large pack of fiery Guntur chilli for busy kitchens."
+  },
+  {
+    "id": "mix",
+    "name": "Whole Spice Mix",
+    "size": "Weight on request",
+    "category": "Whole Spices",
+    "description": "A mix of whole spices for tempering vegetables and lentils."
+  },
+  {
+    "id": "teja-yellow",
+    "name": "Teja Yellow",
+    "size": "10 kg",
+    "category": "Dry Chilli",
+    "image": "teja-white-hd.webp",
+    "description": "Whole dry chilli, Teja Yellow variety. Add whole to hot oil for a fragrant tadka."
+  },
+  {
+    "id": "teja-green",
+    "name": "Teja Green",
+    "size": "10 kg",
+    "category": "Dry Chilli",
+    "image": "teja-green-10kg-hd.webp",
+    "description": "Whole dry chilli, Teja Green variety. Toast and grind for homemade masala blends."
+  },
+  {
+    "id": "dry-chilli",
+    "name": "Dry Chilli (Regular)",
+    "size": "10 kg",
+    "category": "Dry Chilli",
+    "image": "dry-chilli-left-hd.webp",
+    "description": "Regular whole dry chilli for everyday cooking. Use whole for tempering or crush into flakes."
+  }
+]
