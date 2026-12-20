@@ -152,8 +152,9 @@ async function build({
   });
   if (env.TRUST_PROXY_HOPS) {
     const hops = Number(env.TRUST_PROXY_HOPS);
-    if (!Number.isInteger(hops) || hops < 0) throw new Error('Invalid proxy count');
-    app.getHttpAdapter().getInstance().set('trust proxy', hops);
+    if (!Number.isInteger(hops) || hops < 0)
+      throw new Error("Invalid proxy count");
+    app.getHttpAdapter().getInstance().set("trust proxy", hops);
   }
   const api = express.Router();
   api.use(
@@ -322,7 +323,7 @@ async function build({
     const u = await required(req);
     res.json(
       await rows(
-        "SELECT id,created,updated,lines,status,price,contact FROM shop_orders WHERE customer=$1 ORDER BY created DESC",
+        "SELECT id,created,updated,lines,status,price,tracking,contact FROM shop_orders WHERE customer=$1 ORDER BY created DESC",
         [u.id],
       ),
     );
@@ -381,12 +382,22 @@ async function build({
   api.get("/seller/orders", async (req, res) =>
     res.json(
       await rows(
-        "SELECT o.id,o.created,o.contact,o.lines,o.status,o.price,c.email FROM shop_orders o JOIN shop_customers c ON c.id=o.customer ORDER BY o.created DESC",
+        "SELECT o.id,o.created,o.contact,o.lines,o.status,o.price,o.tracking,o.internal_note,o.revision,o.activity,c.email FROM shop_orders o JOIN shop_customers c ON c.id=o.customer ORDER BY o.created DESC",
       ),
     ),
   );
   api.post("/seller/orders", async (req, res) => {
-    const { id, status, price } = req.body;
+    const { id, status, price, tracking, internal_note, revision } = req.body;
+    check(
+      Number.isSafeInteger(revision) &&
+        revision >= 0 &&
+        revision < 2147483647 &&
+        typeof tracking === "string" &&
+        tracking.length <= 150 &&
+        typeof internal_note === "string" &&
+        internal_note.length <= 1500,
+      "Check the tracking details and note.",
+    );
     check(
       isId(id) &&
         [
@@ -404,21 +415,26 @@ async function build({
       "Check price and status.",
     );
     const result = await one(
-      "UPDATE shop_orders SET price=$1,status=$2,updated=now() WHERE id=$3 RETURNING id",
-      [price, status, id],
+      `UPDATE shop_orders SET price=$1,status=$2,updated=now(),tracking=$4,internal_note=$5,
+ revision=revision+1, activity=activity || jsonb_build_array(jsonb_build_object(
+ 'at',now(),'status',$2::text,'price',$1::integer,'tracking',$4::text,'note_changed',internal_note<>$5))
+ WHERE id=$3 AND revision=$6 RETURNING id,revision,activity`,
+      [price, status, id, tracking.trim(), internal_note.trim(), revision],
     );
-    check(result, "Order not found.", 404);
+    check(
+      result,
+      "Order changed. Refresh the list and review the latest version.",
+      409,
+    );
     res.json(result);
   });
   api.use((err, req, res, next) => {
     const status = err.clientStatus || err.status || 500;
-    res
-      .status(status)
-      .json({
-        message: err.clientStatus
-          ? err.message
-          : "Unable to complete this request. Please try again.",
-      });
+    res.status(status).json({
+      message: err.clientStatus
+        ? err.message
+        : "Unable to complete this request. Please try again.",
+    });
   });
   app.use("/api", api);
   app.useStaticAssets(join(__dirname, "public"), { index: "index.html" });

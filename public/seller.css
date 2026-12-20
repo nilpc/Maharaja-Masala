@@ -1,0 +1,254 @@
+#sellerPanel {
+  padding-block: 40px 80px;
+  scroll-margin-top: 74px;
+  font:
+    15px/1.5 DM,
+    sans-serif;
+  --rule: 1px solid #e7dece;
+  overflow-wrap: anywhere;
+}
+#sellerPanel .os-top,
+.os-metrics,
+.os-controls,
+.os-detail {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 24px;
+}
+#sellerPanel .os-top {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #785c45;
+  font-size: 13px;
+}
+#sellerPanel small,
+.os-label {
+  font: 700 11px DM;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #81542e;
+}
+#sellerPanel h1 {
+  font:
+    600 clamp(38px, 5vw, 62px)/1 CG,
+    serif;
+  margin: 4px 0;
+  color: #581518;
+  letter-spacing: -0.035em;
+}
+#sellerPanel h2 {
+  font: 600 23px DM;
+  margin: 0 0 16px;
+  letter-spacing: -0.04em;
+}
+#sellerPanel button {
+  min-height: 44px;
+  transition:
+    background 0.18s,
+    color 0.18s;
+}
+#sellerPanel .os-metrics button {
+  flex: 1;
+  background: #fffdf8;
+  border: var(--rule);
+  border-radius: 14px;
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+}
+#sellerPanel .os-metrics b {
+  font-size: 26px;
+}
+#sellerPanel .os-metrics button[aria-pressed="true"] {
+  background: #781e24;
+  color: white;
+  border-color: #781e24;
+}
+#sellerPanel :is(input, select, textarea, .os-controls button) {
+  border: var(--rule);
+  background: #fffefa;
+  color: #372722;
+  border-radius: 9px;
+  padding: 11px 14px;
+  min-width: 0;
+  min-height: 46px;
+  margin: 0;
+  font: inherit;
+}
+#sellerPanel .os-controls input {
+  flex: 1;
+}
+#sellerPanel .os-controls select {
+  width: auto;
+}
+#sellerPanel .os-controls {
+  gap: 8px;
+  margin-bottom: 16px;
+}
+#os-list,
+.os-detail section,
+#os-edit {
+  border: var(--rule);
+  border-radius: 14px;
+  background: #fffefa;
+  overflow: hidden;
+}
+#os-list > p {
+  padding: 24px;
+}
+#sellerPanel .os-row {
+  display: grid;
+  grid-template-columns: 1.25fr 1.35fr 0.6fr 0.8fr 1fr 20px;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  width: 100%;
+  padding: 17px 22px;
+  border-radius: 0;
+}
+#sellerPanel button.os-row {
+  border-top: var(--rule);
+  font-size: 15px;
+}
+#sellerPanel .os-label {
+  background: #f2ebdf;
+}
+#sellerPanel em {
+  display: block;
+  font: 400 13px DM;
+  color: #705f54;
+  margin-top: 4px;
+}
+.os-row i {
+  display: none;
+  font-style: normal;
+}
+.os-status {
+  justify-self: start;
+  background: #f2ebe4;
+  color: #684937;
+  padding: 5px 12px;
+  border-radius: 24px;
+  font: 600 13px DM;
+}
+.os-Received {
+  background: #ffebc2;
+  color: #88420a;
+}
+.os-Dispatched,
+.os-Confirmed {
+  background: #e3edf7;
+  color: #255076;
+}
+.os-Delivered {
+  background: #e3efdf;
+  color: #235737;
+}
+#sellerPanel button.os-row:hover,
+#sellerPanel .os-controls button:hover,
+#sellerPanel .os-metrics button[aria-pressed="false"]:hover {
+  background: #faf0de;
+}
+.os-detail {
+  align-items: start;
+  gap: 24px;
+}
+.os-detail > * {
+  flex: 1;
+  min-width: 0;
+}
+.os-detail section,
+#os-edit {
+  padding: clamp(18px, 3vw, 34px);
+  margin: 0 0 18px;
+}
+.os-detail hr {
+  margin: 22px 0;
+  border: 0;
+  border-top: var(--rule);
+}
+#sellerPanel label {
+  display: grid;
+  gap: 6px;
+  font: 600 14px DM;
+  margin: 16px 0;
+}
+#sellerPanel label :is(input, select, textarea) {
+  width: 100%;
+  font-weight: 400;
+  font-size: 16px;
+}
+#sellerPanel [role="alert"] {
+  color: #94141a;
+  margin-bottom: 10px;
+}
+@media (max-width: 900px) {
+  #sellerPanel .os-metrics {
+    gap: 8px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #sellerPanel .os-metrics button {
+    padding: 10px 14px;
+  }
+  #sellerPanel .os-controls {
+    flex-wrap: wrap;
+  }
+  #sellerPanel .os-controls input {
+    flex-basis: 100%;
+  }
+  #sellerPanel .os-controls :is(select, button) {
+    flex: auto;
+    font-size: 14px;
+    padding: 8px;
+  }
+  #sellerPanel .os-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 16px;
+  }
+  #sellerPanel .os-label,
+  .os-row span:last-child {
+    display: none;
+  }
+  .os-row i {
+    display: inline;
+  }
+  .os-row span:nth-child(even),
+  .os-row .os-status {
+    justify-self: end;
+    text-align: right;
+  }
+  .os-row .os-status {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .os-row span:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+    text-align: left;
+    justify-self: start;
+  }
+  .os-row span:nth-child(3) {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .os-row span:nth-child(4) {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .os-detail {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 0;
+  }
+  .os-detail > * {
+    width: 100%;
+  }
+}

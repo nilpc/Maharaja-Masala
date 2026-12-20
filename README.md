@@ -29,6 +29,10 @@ Set RESEND_API_KEY and EMAIL_FROM to a [Resend](https://resend.com/docs/api-refe
 
 Sign in with the operator's Google account, then use the Neon SQL editor to look up its subject with `SELECT google_sub FROM shop_customers WHERE email = 'operator@example.com';` using the actual verified email. Confirm the account is correct before setting SELLER_GOOGLE_SUB and restarting. Only a Google session for that subject can access /#admin order management. The seller can set an estimate and update each request through dispatch or delivery. Buyers can refresh /#account to see changes and add past items again.
 
+Open /#admin to filter by status, search by buyer, phone, reference or item, and open an order. Estimates use whole rupees and include delivery. Tracking details appear in the buyer’s account. Private notes and the activity timeline are available only through the seller API. Closing an order keeps its history. If another tab updated the order, return to All orders, refresh and review the changes before saving again.
+
+Without a database the dashboard shows fictional examples. Changes reset on reload. When upgrading an existing database the startup role needs permission to alter shop_orders, or the owner can apply schema.sql before startup.
+
 ## Before launch
 
 Run a test request in staging and verify sign-out, repeat sign-in, seller updates, and the saved address. Production requires HTTPS, database credentials, Google and email configuration. Bind the service behind a trusted HTTPS proxy. Configure TRUST_PROXY_HOPS only when the service is reachable exclusively through a known fixed proxy chain that replaces incoming forwarded client addresses. The default is direct connections. Use shared rate limiting if scaling to multiple instances.

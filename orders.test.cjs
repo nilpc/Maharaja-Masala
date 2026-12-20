@@ -115,12 +115,37 @@ test("guest history, verified Google linking, ownership, seller updates and retr
   };
   await seller("google", { credential: "valid" });
   assert.equal((await seller("seller/orders"))[0].email, email);
-  await seller("seller/orders", { id, status: "Dispatched", price: 500 });
+  const update = {
+    id,
+    status: "Dispatched",
+    price: 500,
+    revision: 0,
+    tracking: "Parcel 123",
+    internal_note: "Private",
+  };
+  await seller(
+    "seller/orders",
+    { ...update, status: "Priced", price: null },
+    400,
+  );
+  await seller("seller/orders", { ...update, tracking: "x".repeat(151) }, 400);
+  await seller("seller/orders", update);
+  await seller("seller/orders", { ...update, status: "Closed" }, 409);
+  const [saved] = await seller("seller/orders");
+  assert.equal(saved.revision, 1);
+  assert.equal(saved.internal_note, "Private");
+  assert.equal(saved.activity[0].status, "Dispatched");
   const back = browser();
   await db.query("UPDATE shop_codes SET issued=now()-interval '15 minutes'");
   await back("email/start", { email });
   await back("email/verify", { email, code: mail.get(email) });
   assert.equal((await back("orders"))[0].status, "Dispatched");
+  const [visible] = await back("orders");
+  assert.equal(visible.tracking, "Parcel 123");
+  assert.equal(visible.price, 500);
+  assert.equal(visible.internal_note, undefined);
+  assert.equal(visible.activity, undefined);
+  await back("seller/orders", update, 403);
   await back("profile", { ...order, street: "New address" });
   assert.equal((await back("session")).user.profile.street, "New address");
   assert.equal((await back("orders"))[0].contact.street, "Example Street");

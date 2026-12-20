@@ -19,3 +19,9 @@ CREATE TABLE IF NOT EXISTS shop_orders (
 );
 CREATE INDEX IF NOT EXISTS shop_order_history ON shop_orders(customer,created DESC);
 CREATE INDEX IF NOT EXISTS shop_session_expiry ON shop_sessions(expires);
+
+ALTER TABLE shop_orders
+ ADD COLUMN IF NOT EXISTS tracking text NOT NULL DEFAULT '',
+ ADD COLUMN IF NOT EXISTS internal_note text NOT NULL DEFAULT '',
+ ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0,
+ ADD COLUMN IF NOT EXISTS activity jsonb NOT NULL DEFAULT '[]'::jsonb;

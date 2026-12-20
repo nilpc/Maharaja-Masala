@@ -135,44 +135,43 @@ function installAccounts() {
         recent();
   const demoAdmin = pages.admin;
   pages.admin = () =>
-    !session.enabled
-      ? demoAdmin()
-      : !user?.seller
-        ? page(
-            "Seller access",
-            "Restricted dashboard",
+    session.enabled && !user?.seller
+      ? page(
+          "Seller access",
+          "Restricted dashboard",
+          "<p>Sign in with the store owner’s Google account to manage orders.</p>" +
             cta("account", "Go to account"),
-          )
-        : page(
-            "Seller dashboard",
-            "Order requests",
-            '<div id="accountError" role="alert"></div><div id="history">Loading requests…</div>',
-          );
+        )
+      : '<section id="sellerPanel" class="wrap">Loading orders...</section>' +
+        (!session.enabled
+          ? '<details class="wrap"><summary>Local catalogue and enquiry tools</summary>' +
+            demoAdmin() +
+            "</details>"
+          : "");
   pages.privacy = () =>
     page(
       "Account information",
       "Privacy",
       '<p>We save your verified email, delivery profile and quote requests in our store database. Use the account page to update delivery details for future orders. Sign out on shared devices.</p><p>Your bag, wishlist and cookbook use this browser’s local storage. Clearing them does not delete orders.</p><button class="line" data-do="clear">Clear local data</button>',
     );
-  function record(o, i, seller) {
+  function record(o, i) {
     const c = o.contact;
     return `<article class="record"><div class="row"><strong>MM-${o.id.slice(0, 8).toUpperCase()}</strong><span>${new Date(o.created).toLocaleDateString("en-IN")} · ${esc(o.status)}</span></div>
  ${o.status === "Closed" ? "" : '<progress max="6" value="' + (statuses.indexOf(o.status) + 1) + '" aria-label="Order progress"></progress>'}
  <p>${o.lines.map((l) => esc(l.name) + " · " + esc(l.size) + " × " + l.qty).join("<br>")}</p>${o.price ? "<strong>Estimate including delivery ₹" + Number(o.price).toLocaleString("en-IN") + "</strong>" : ""}
  <details><summary>Delivery details</summary><p>${[c.name, c.phone, c.street, c.city, c.pin, o.email].filter(Boolean).map(esc).join(" · ")}</p></details>
- ${seller ? `<form class="inline" data-manage="${o.id}"><label>Status<select name="status">${statuses.map((s) => "<option " + (s === o.status ? "selected" : "") + ">" + s + "</option>").join("")}</select></label>${input("price", "Estimate in ₹", o.price, 'type="number" min="1" max="999999999"')}<button class="cta">Save status</button>${err}</form>` : `<button class="line" data-reorder="${i}">Add these items again</button>`}</article>`;
+ ${o.tracking ? "<p>Tracking &amp; delivery updates &middot; " + esc(o.tracking) + "</p>" : ""}<button class="line" data-reorder="${i}">Add these items again</button></article>`;
   }
   async function history() {
     const root = $("#history"),
-      version = ++queryVersion,
-      seller = route === "admin";
+      version = ++queryVersion;
     if (!root || !user) return;
     try {
-      const data = await api(seller ? "seller/orders" : "orders");
+      const data = await api("orders");
       if (!root.isConnected || version !== queryVersion) return;
       orders = data;
       root.innerHTML =
-        data.map((o, i) => record(o, i, seller)).join("") ||
+        data.map((o, i) => record(o, i)).join("") ||
         "<p>No order requests yet.</p>" + cta("products", "Browse spices");
     } catch (e) {
       if (root.isConnected) root.textContent = e.message;
@@ -228,11 +227,7 @@ function installAccounts() {
     "submit",
     async (e) => {
       const f = e.target;
-      if (
-        !["start", "verify", "place", "delivery"].includes(f.id) &&
-        !f.dataset.manage
-      )
-        return;
+      if (!["start", "verify", "place", "delivery"].includes(f.id)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       const d = Object.fromEntries(new FormData(f)),
@@ -252,13 +247,6 @@ function installAccounts() {
           user.profile = await api("profile", d);
           render();
           toast("Delivery details saved");
-        } else if (f.dataset.manage) {
-          await api("seller/orders", {
-            id: f.dataset.manage,
-            status: d.status,
-            price: d.price ? Number(d.price) : null,
-          });
-          await history();
         } else {
           if (
             products.some(
@@ -332,6 +320,8 @@ function installAccounts() {
       }
     },
     mount() {
+      if ($("#sellerPanel"))
+        mountSeller($("#sellerPanel"), session.enabled ? api : null, statuses);
       if ($("#history")) history();
       if ($("#googleButton")) googleButton();
     },
