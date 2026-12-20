@@ -2,6 +2,7 @@ services:
   web:
     image: nilpc1999/maharaja-masala:latest
     container_name: maharaja-masala
+    env_file: .env
     build:
       context: .
       dockerfile: Dockerfile

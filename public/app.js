@@ -3,9 +3,9 @@ const paths={search:'M17 17l5 5 M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0',
 const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`
 all('.actions>*').forEach((a,i)=>a.innerHTML=icon(['search','heart','user','bag','menu'][i])+(i===3?'<b id="count">0</b>':''))
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
-const read=()=>JSON.parse(localStorage.atelier||'{}')
+const read=()=>JSON.parse(localStorage.mmStore2||'{}')
 let state={cookbook:[],recent:[],inbox:[],cart:{},saved:[],quotes:[],stock:{},recipes:{},info:{},...read()},products=[],draft={},timer,observer,route,cat='All spices'
-function persist(){localStorage.atelier=JSON.stringify(state);badge()}
+function persist(){localStorage.mmStore2=JSON.stringify(state);badge()}
 function badge(){let n=Object.values(state.cart).reduce((a,b)=>a+b,0);$('#count').textContent=n;$('.actions a').classList.toggle('liked',!!state.saved.length)}
 const cats=['Ground Spices','Whole Spices','Dry Chilli'],names=['Ground spices','Whole spices','Dry chillies']
 const product=id=>products.find(p=>p.id===id),size=p=>state.stock[p.id]?.size||p.size,available=p=>state.stock[p.id]?.status||'Confirm with seller'
@@ -64,7 +64,7 @@ const story=()=>banner('story','Our story','Rooted in Assam.<br><em>Made for Ind
 const trade=()=>banner('trade','For shops & restaurants','Buying in <em>bulk?</em>','Mix whole spices, powders and dry chillies in one request. Choose your pack quantities and ask for delivery pricing.','bulk','Request wholesale pricing')
 const kitchen=()=>banner("kitchen","Recipe of the day","A spoonful of <em>tadka.</em>","Finish a bowl of golden dal with cumin, whole chillies and hot ghee.","recipe-0","Cook dal tadka")
 const recipes=()=>`<section class="wrap section center" id="recipes">${heading('From our kitchen','Cook with Maharaja')}<div class="grid recipes">${dishes.map(([n,_,id,time],i)=>`<a href="#recipe-${i}"><div class="food" style="--pos:${i*50}%"></div><h3>${n}</h3><span>${time} · View recipe →</span></a>`).join('')}</div></section>`
-const faq=()=>`<section class="wrap section faq" id="faq">${heading('Ordering & delivery','Common questions')}${[['Can I mix spices in a quote?','Yes. Add any combination of products and specify the number of packs for each.'],['Which packs can I order?','Pack sizes range from 100 g to 10 kg. Ask the seller for sizes marked on request.'],['How much does delivery cost?',state.info.area||'Share your city and PIN code. The seller confirms coverage, freight and timing before you commit.'],['Do I need to sign in or pay?','No. You can prepare a quote as a guest. Requesting a price does not place a paid order.']].map(([t,s])=>`<details><summary>${t}</summary><p>${esc(s)}</p></details>`).join('')}</section>`
+const faq=()=>`<section class="wrap section faq" id="faq">${heading('Ordering & delivery','Common questions')}${[['Can I mix spices in a quote?','Yes. Add any combination of products and specify the number of packs for each.'],['Which packs can I order?','Pack sizes range from 100 g to 10 kg. Ask the seller for sizes marked on request.'],['How much does delivery cost?',state.info.area||'Share your city and PIN code. The seller confirms coverage, freight and timing before you commit.'],['Do I need to sign in or pay?','You can browse as a guest. Verify your email or use Google when submitting a request. No payment is due.']].map(([t,s])=>`<details><summary>${t}</summary><p>${esc(s)}</p></details>`).join('')}</section>`
 const feedback=()=>state.quotes.filter(q=>q.status==='Completed'&&q.review).map(q=>'<blockquote><b>Demo order · '+q.rating+'/5</b><p>'+esc(q.review)+'</p></blockquote>').join('')||'<p>Verified customer reviews will appear here after completed orders.</p>'
 const home=()=>hero()+`<section class="wrap section center"><h2>Shop by category</h2><div class="cats">${categories()}</div></section><section class="wrap section featured"><div class="row">${heading('Kitchen essentials','Featured spices')}<a class="line" href="#products">View all →</a></div>${grid(['turmeric','seeds','teja-green'].map(product))}</section>`+story()+collection()+trade()+recipes()+kitchen()+`<section class="reviews center">${heading('Customer reviews','From your kitchen')}${feedback()}</section>`+faq()
 const page=(tag,title,body)=>`<section class="wrap section page"><a class="back" href="#home">← Home</a>${heading(tag,title)}${body}</section>`
@@ -72,19 +72,19 @@ const item=p=>`<section class="wrap section"><a class="back" href="#products">�
 const lines=()=>products.filter(p=>state.cart[p.id]).map(p=>`<div class="lineitem">${img(p)}<div><a href="#item-${p.id}"><b>${p.name}</b></a><div>${esc(size(p))}</div>${step(p,state.cart[p.id],'bagqty')}</div><button data-do="remove" data-id="${p.id}" aria-label="Remove ${p.name}">×</button></div>`).join('')
 const notice='<p class="note">Local demo · Use sample details only. No request, payment or message is sent.</p>'
 const input=(name,label,value='',attrs='')=>`<label>${label}<input name="${name}" value="${esc(value)}" ${attrs}></label>`
-const checkout=()=>page('Wholesale enquiry','Review your quote',lines()?`<div class="split"><div>${lines()}<p>Product prices and delivery charges are confirmed separately.</p><a class="line" href="#products">Continue shopping</a></div><form id="quote"><h3>Delivery details</h3>${notice}${input('customer','Name','','required minlength="2" maxlength="80"')}${input('phone','Mobile number','','type="tel" pattern="[6-9][0-9]{9}" required placeholder="10-digit Indian mobile number"')}${input('city','City','','required maxlength="80"')}${input('pin','PIN code (optional)','','pattern="[1-9][0-9]{5}" inputmode="numeric"')}<button class="cta">Create demo quote →</button></form></div>`:'<p>Your quote bag is empty.</p>'+cta('products','Find spices'))
+
 const statusList=['Received','Reviewing','Priced','Completed','Closed']
 const historyList=(admin=false)=>state.quotes.map(q=>`<div class="record"><div class="row"><b>${q.id}</b><span>${q.date} · ${q.status}</span></div><p>${esc(q.items)}</p>${q.price?'<strong>Seller estimate ₹'+esc(q.price)+'</strong>':''}${!admin&&q.status==='Completed'?`<form data-feedback="${q.id}"><label>Rate your demo order<select name="rating"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label><label>Demo review · shown only in this browser<textarea name="review" maxlength="350" required>${esc(q.review)}</textarea></label><button class="cta">Save demo review</button></form>`:''}${admin?`<form class="inline" data-order="${q.id}"><label>Status<select name="status">${statusList.map(s=>'<option '+(s===q.status?'selected':'')+'>'+s+'</option>').join('')}</select></label>${input('price','Estimate incl. delivery (₹)',q.price,'type="number" min="1"')}<button class="cta">Update</button></form>`:''}</div>`).join('')||'<p>No quote requests yet.</p>'
-const account=()=>page('My account',state.member?'Welcome, demo buyer':'Your quotes',`<p>Your saved products and quote history stay in this browser. Google sign-in is reserved for the connected storefront.</p><div class="pair"><button class="cta" data-do="login">${state.member?'Leave demo account':'Try demo account'}</button><a class="line" href="#saved">Wishlist (${state.saved.length})</a></div><h3>Quote history</h3>${historyList()}${cta('products','Browse spices')}`)
+
 const admin=()=>page('Seller demo','Seller dashboard',notice+`<div class="metrics"><b>${state.quotes.filter(q=>q.status==='Received').length} new ${state.quotes.filter(q=>q.status==="Received").length===1?"enquiry":"enquiries"}</b><b>${state.quotes.length} total ${state.quotes.length===1?"quote":"quotes"}</b><b>${products.length} products</b></div><details open><summary>Quote inbox</summary>${historyList(true)}</details><details><summary>Products & inventory</summary>${products.map(p=>`<form class="record" data-stock="${p.id}"><h3>${p.name}</h3><div class="inline">${input('size','Pack weight',size(p),'required')}<label>Stock<select name="status">${['Confirm with seller','In stock','Unavailable'].map(s=>'<option '+(s===available(p)?'selected':'')+'>'+s+'</option>').join('')}</select></label>${input('ingredients','Ingredients',state.stock[p.id]?.ingredients)}<button class="cta">Save</button></div></form>`).join('')}</details><details><summary>Recipes</summary>${book.map(([name],i)=>`<form data-recipe="${i}"><label>${name}<textarea name="method" required>${esc(dish(i))}</textarea></label><button class="cta">Save recipe</button></form>`).join('')}</details><details><summary>Business information</summary><form id="info">${input('phone','WhatsApp number with country code',state.info.phone,'pattern="[0-9]{10,15}"')}${input('area','Delivery areas and timing',state.info.area)}${input('license','FSSAI registration',state.info.license)}<button class="cta">Save details</button></form></details><button class="line" data-do="clear">Reset demo data</button>`)
 const pages={
- home,products:collection,recipes:()=>kitchen()+recipes(),faq,account,cart:checkout,admin,
+ home,products:collection,recipes:()=>kitchen()+recipes(),faq,admin,
  saved:()=>page('Wishlist','Saved spices',state.saved.length?grid(products.filter(p=>state.saved.includes(p.id))):'<p>Tap the heart on a packet to save it here.</p>'+cta('products','Explore spices')),
  about:originPage,
  bulk:()=>trade().replace('href="#bulk"','href="#products"')+page('Wholesale','How to request pricing','<div class="grid steps"><div><small>01</small><h3>Pick your spices</h3><p>Combine powders, whole spices and chillies.</p></div><div><small>02</small><h3>Choose quantities</h3><p>Set the number of packs for each product.</p></div><div><small>03</small><h3>Review your quote</h3><p>Share your city for delivery pricing and track your enquiry.</p></div></div>'+cta(lines()?'cart':'products',lines()?'Review quote':'Choose spices'))+faq(),
  contact:contactPage,
  privacy:()=>page('Preview policy','Privacy','<p>This preview saves product selections, wishlist, demo quotes and seller edits locally on your device. Enquiry contact fields are discarded. Saved profile details remain in this browser until reset. No Google account is connected. Reset preview data to clear your history.</p><button class="line" data-do="clear">Reset demo data</button>'),
- terms:()=>page('Preview terms','Terms of use','<p>This is a design preview. Product mockups, availability and estimates are illustrative. A quote is not a purchase or a payment. Confirm packaging, ingredients, delivery and final pricing with the seller before ordering.</p>')
+ terms:()=>page('Preview terms','Terms of use','<p>Product mockups are illustrative. A quote is not a purchase or a payment. Confirm packaging, ingredients, delivery and final pricing with the seller before ordering.</p>')
 }
 function menu(open){$('#menu').hidden=!open;all('[data-do=menu]').forEach(b=>b.setAttribute('aria-expanded',open))}
 function show(title,content,drawer=false){
@@ -131,19 +131,13 @@ document.addEventListener('click',e=>{
  if(q>0)state.cart[id]=Math.min(999,q);else delete state.cart[id]
  persist();if(route==='cart'){if(q>0){all('[data-do=bagqty][data-id="'+id+'"]').forEach(el=>el.parentNode.querySelector('b').textContent=state.cart[id])}else if(lines())$('main [data-do=remove][data-id="'+id+'"]').closest('.lineitem').remove();else render()}
  if(modal.open){let y=modal.scrollTop;bag();modal.scrollTop=y;$('#panel [data-id="'+id+'"][data-val="'+b.dataset.val+'"]')?.focus({preventScroll:true})}break}
- case 'login':state.member=!state.member;persist();render();break
- case 'clear':show('Reset this preview?','<p>This clears your local quote history, saved products and seller edits.</p><button class="cta" data-do="reset">Clear demo data</button>');break
- case 'reset':localStorage.removeItem('atelier');location.reload()
+
+ case 'clear':show('Clear local data?','<p>This clears this browser’s bag, cookbook and saved products. Orders remain in your account.</p><button class="cta" data-do="reset">Clear local data</button>');break
+ case 'reset':localStorage.removeItem('mmStore2');location.reload()
  }
 })
 document.addEventListener('submit',e=>{
  e.preventDefault();let f=e.target,d=Object.fromEntries(new FormData(f))
- if(f.id==='quote'){
- if(products.some(p=>state.cart[p.id]&&available(p)==='Unavailable'))return toast('Remove unavailable products first.')
- let id='MM-'+(1001+state.quotes.length)
- state.quotes.unshift({id,packs:{...state.cart},date:new Date().toLocaleDateString('en-IN'),status:'Received',items:products.filter(p=>state.cart[p.id]).map(p=>p.name+' × '+state.cart[p.id]+' ('+size(p)+')').join(', ')})
- state.cart={};persist();location.hash='account';toast(id+' saved to the demo inbox');return
- }
  if(f.id==='info')state.info=d
  if(f.dataset.stock)state.stock[f.dataset.stock]=d
  if(f.dataset.recipe)state.recipes[f.dataset.recipe]=d.method
@@ -151,7 +145,7 @@ document.addEventListener('submit',e=>{
  if(f.dataset.order){Object.assign(state.quotes.find(q=>q.id===f.dataset.order),d);render()}
  persist();toast('Saved in this browser')
 })
-window.onstorage=()=>{if(localStorage.atelier){state=read();badge();if(['admin','account'].includes(route))render();toast('Demo inbox updated')}}
+window.onstorage=()=>{if(localStorage.mmStore2){state=read();badge();if(['admin','account'].includes(route))render();}}
 window.onhashchange=render
 const book=[
 ['Dal tadka','Dinner',35,'turmeric seeds dry-chilli','0.75 cup red lentils|2.5 cups water|0.5 tsp turmeric|1 tbsp ghee|1 tsp cumin seeds|1 dried chilli','Rinse the lentils until the water runs clear.|Simmer with water and turmeric for 20–25 minutes until soft. Season with salt.|Warm the ghee, briefly toast the cumin and dried chilli, then pour over the dal.'],
@@ -216,14 +210,14 @@ pages.distributor=()=>cover('valley','Trade partnerships','Grow with <em>Maharaj
 pages.contact=()=>cover('story','Contact Maharaja','Let’s <em>talk.</em>','Ask about a packet, plan a wholesale order or find us on Kathal Road in Silchar.',jump('enquiry','Make an enquiry'))+contactPage().split('<section class="wrap section faq"')[0]+enquiry('Product information')+delivery()+faq()
 const table=()=>`<form id="catalogue">${products.map(p=>`<div class="packRow">${img(p)}<a href="#item-${p.id}">${p.name}</a><span>${esc(size(p))}</span><label>Packs<input type="number" min="0" max="999" value="0" aria-label="${p.name} packs" name="${p.id}" ${available(p)==='Unavailable'?'disabled':''}></label></div>`).join('')}<div class="row total"><b id="selectedPacks">0 packs</b><button class="cta">Add to quote →</button></div></form>`
 pages.bulk=()=>cover('trade','Wholesale orders','Stock your <em>kitchen.</em>','Compare all nine spices and request a single quote for a mixed order.',jump('builder','Build a quote'))+band('For trade buyers','Who we supply',columns([['Retailers','Choose shelf packs across the range.'],['Restaurants & caterers','Plan quantities for daily menus and events.'],['Distributors','Discuss supply for your sales territory.']]))+band('Pack comparison','Build your order','<div id="builder">'+table()+'</div>','linen')+band('How it works','From selection to quote',columns([['Select','Choose the number of packs for each spice above.'],['Review','Check your selection and provide your delivery city.'],['Track','Follow your request from the account page.']]),'journey')+cover('valley','Distribution','Partner with <em>us.</em>','Introduce your business and the markets you serve.',cta('distributor','Explore partnerships'))+delivery()+enquiry('Wholesale')+faq()
-const oldAccount=pages.account,oldAdmin=pages.admin,oldSaved=pages.saved
+const oldAdmin=pages.admin,oldSaved=pages.saved
 const recent=()=>band('Your history','Recently viewed',state.recent.length?grid(state.recent.map(product)):empty('Your most recent spices will appear here.'),'linen')
 function empty(msg){return '<div class="empty"><span class="circle c0"></span><p>'+msg+'</p>'+cta('products','Discover spices')+'</div>'}
 const inbox=()=>state.inbox.map(q=>'<p>'+q.id+' · '+esc(q.kind)+' · Received in demo</p>').join('')||'<p>No demo enquiries yet.</p>'
 pages.saved=()=> (state.saved.length?oldSaved():page('Wishlist','Saved spices',empty('Use the heart on any packet to keep it here.')))+band('Suggestions','Try these next',grid(products.filter(p=>!state.saved.includes(p.id)).slice(0,3)))+recent()
-pages.account=()=>oldAccount().replace('Welcome, demo buyer','Welcome, '+esc(state.nickname||'demo buyer')).replace('No quote requests yet.','Your next request will appear here.')+band('Your details','Buyer profile',`<form id="profile">${notice}${input('nickname','Display name',state.nickname,'maxlength="40"')}${input('address','Saved delivery address',state.address,'maxlength="170"')}${input('town','City',state.town)}${input('postcode','PIN code',state.postcode,'pattern="[1-9][0-9]{5}"')}<button class="cta">Save locally</button></form><h3>Enquiries</h3>${inbox()}`,'linen')+band('Your cookbook','Saved recipes',state.cookbook.length?dishCards(state.cookbook):cta('recipes','Find recipes'))+recent()
+
 pages.admin=()=>oldAdmin()+band('Seller inbox','Demo enquiries',inbox(),'linen')
-const groups={Shop:[['products','All spices'],['category-0','Ground spices'],['category-1','Whole spices'],['category-2','Dry chillies'],['guide','Spice guide']],Wholesale:[['bulk','Wholesale catalogue'],['distributor','Become a distributor'],['account','Track quotes']],Story:[['about','Our story'],['quality','Quality & process']]}
+const groups={Shop:[['products','All spices'],['category-0','Ground spices'],['category-1','Whole spices'],['category-2','Dry chillies'],['guide','Spice guide']],Wholesale:[['bulk','Wholesale catalogue'],['distributor','Become a distributor'],['account','Track orders']],Story:[['about','Our story'],['quality','Quality & process']]}
 const links=arr=>arr.map(([id,t])=>'<a href="#'+id+'">'+t+'</a>').join('')
 const toggle=key=>`<button data-do="menu" data-group="${key}" aria-expanded="false" aria-controls="menu">${key==='Story'?'Our story':key} <svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>`
 $('nav').innerHTML='<a href="#home">Home</a>'+toggle('Shop')+'<a href="#recipes">Recipes</a>'+toggle('Wholesale')+toggle('Story')+'<a href="#contact">Contact</a>'
@@ -240,11 +234,7 @@ function expand(b){
 }
 function ready(){
  all('nav button').forEach(el=>el.classList.toggle('active',groups[el.dataset.group].some(([id])=>id===route)||el.dataset.group==='Shop'&&route.startsWith('item-')))
- if(route==='cart'&&$('#quote')){
- for(const [n,key] of [['customer','nickname'],['city','town'],['pin','postcode']])$('#quote').elements[n].value=state[key]||''
- if(state.address)$('#quote button').insertAdjacentHTML('beforebegin',input('street','Address',state.address))
- }
- if(route==='account')all('.record').forEach((el,i)=>{let q=state.quotes[i];el.insertAdjacentHTML('beforeend','<progress max="4" value="'+Math.min(4,statusList.indexOf(q.status)+1)+'" aria-label="Quote progress"></progress><button class="line" data-repeat="'+i+'">Reorder selection</button>')})
+ accounts.mount()
  all('#catalogue input').forEach(el=>el.oninput=()=>$('#selectedPacks').textContent=all('#catalogue input').reduce((s,n)=>s+Number(n.value),0)+' packs')
  let variant=$('[aria-label="Pack size"]');if(variant&&variant.options.length===1){variant.disabled=true;variant.style.opacity=1}if(variant)variant.onchange=()=>location.hash='item-'+variant.value
  if(!calm.matches)all('.process>div,.columns>div,.supper a,.origins,.guidePane,.packRow').forEach(el=>reveal.observe(el))
@@ -259,10 +249,10 @@ document.addEventListener('click',e=>{
  if(d.profile){all('[data-profile]').forEach(el=>el.setAttribute('aria-pressed',b===el));$('#field').innerHTML=fieldGuide(+d.profile)}
  if(d.pic){all('[data-pic]').forEach(el=>el.setAttribute('aria-pressed',el===b));$('.magnify img').src='images/'+d.pic+'.webp';$('.magnify img').alt=b.getAttribute('aria-label')}
  if('magnify' in d)show(product(route.slice(5)).name,$('.magnify').innerHTML)
- if(d.repeat){let q=state.quotes[+d.repeat];for(let [k,v] of Object.entries(q.packs))state.cart[k]=Math.min(999,(state.cart[k]||0)+v);persist();bag()}
+
 })
 document.addEventListener('submit',e=>{
- let f=e.target;if(!['catalogue','ask','profile'].includes(f.id))return
+ let f=e.target;if(!['catalogue','ask'].includes(f.id))return
  e.preventDefault();e.stopImmediatePropagation();const d=Object.fromEntries(new FormData(f))
  if(f.id==='catalogue'){
  if(!Object.values(d).some(Number))return toast('Choose at least one pack')
@@ -270,8 +260,9 @@ document.addEventListener('submit',e=>{
  persist();f.reset();$('#selectedPacks').textContent='0 packs';bag()
  }else if(f.id==='ask'){
  const id='EN-'+(1001+state.inbox.length);state.inbox.unshift({id,kind:d.type});persist();f.reset();show('Demo enquiry saved','<p>'+id+' · Only the reference and enquiry type are kept locally. No message was sent.</p>'+cta('account','View enquiries'))
- }else{Object.assign(state,d);persist();render();toast('Saved in this browser')}
+ }
 },true)
 
 
-fetch('/products.json').then(r=>r.json()).then(data=>{products=data;render()})
+const accounts=installAccounts()
+Promise.all([fetch('/products.json').then(r=>r.json()),accounts.init()]).then(([data])=>{products=data;render()})
