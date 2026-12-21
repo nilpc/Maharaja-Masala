@@ -507,3 +507,77 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
 }
+
+#sellerViews {
+  display: flex;
+  gap: 22px;
+  padding-top: 24px;
+}
+#sellerViews button[aria-pressed="true"] {
+  color: #781e24;
+  font-weight: 700;
+  border-bottom: 2px solid #781e24;
+}
+#sellerEnquiries {
+  padding-block: 28px 64px;
+  overflow-wrap: anywhere;
+}
+#sellerEnquiries h1 {
+  font:
+    600 clamp(38px, 5vw, 62px)/1 CG,
+    serif;
+  color: #581518;
+  margin: 0;
+}
+#sellerEnquiries .row {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+#sellerEnquiries nav {
+  display: flex;
+  gap: 16px;
+  margin-top: 24px;
+}
+#sellerEnquiries button:disabled {
+  opacity: 0.5;
+}
+.enquiry-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+.enquiry-card {
+  padding: 20px;
+  background: #fffdf8;
+  border: 1px solid #e7dece;
+  border-radius: 14px;
+}
+.enquiry-card small {
+  font-weight: 700;
+  color: #781e24;
+}
+.enquiry-card h3 {
+  margin: 8px 0 4px;
+  font-weight: 700;
+}
+.enquiry-card a {
+  text-decoration: underline;
+}
+.enquiry-date {
+  color: #705f54;
+  font-size: 13px;
+}
+.enquiry-message {
+  white-space: pre-wrap;
+  margin-top: 16px;
+}
+.enquiry-feedback:empty {
+  display: none;
+}
+.enquiry-feedback[role="alert"] {
+  color: #8a171b;
+}
+.enquiry-feedback[role="status"] {
+  color: #315a40;
+  font-weight: 600;
+}

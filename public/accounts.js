@@ -43,7 +43,7 @@ function installAccounts() {
     if (!response.ok) {
       if (
         response.status === 401 &&
-        ["orders", "profile", "seller/orders"].includes(path)
+        (["orders", "profile"].includes(path) || path.startsWith("seller/"))
       ) {
         forget();
         render();
@@ -142,9 +142,15 @@ function installAccounts() {
           "<p>Sign in with the store owner’s Google account to manage orders.</p>" +
             cta("account", "Go to account"),
         )
-      : '<section id="sellerPanel" class="wrap">Loading orders...</section>' +
+      : (session.enabled
+          ? '<div id="sellerViews" class="wrap" role="group" aria-label="Seller dashboard views"><button class="line" data-seller-view="orders" aria-pressed="true">Orders</button><button class="line" data-seller-view="enquiries" aria-pressed="false">Enquiries</button></div>'
+          : "") +
+        '<section id="sellerPanel" class="wrap">Loading orders...</section>' +
+        (session.enabled
+          ? '<section id="sellerEnquiries" class="wrap" hidden><div class="row"><h1>Enquiries</h1><button class="line" data-enquiry-refresh>Refresh enquiries</button></div><p role="status"></p><div class="enquiry-list"></div><nav aria-label="Enquiry pages"><button class="line" data-previous>Previous</button><button class="line" data-next>Next</button></nav></section>'
+          : "") +
         (!session.enabled
-          ? '<details class="wrap"><summary>Local catalogue and enquiry tools</summary>' +
+          ? '<details class="wrap"><summary>Local catalogue tools</summary>' +
             demoAdmin() +
             "</details>"
           : "");
@@ -152,7 +158,7 @@ function installAccounts() {
     page(
       "Account information",
       "Privacy",
-      '<p>We save your verified email, delivery profile and quote requests in our store database. Use the account page to update delivery details for future orders. Sign out on shared devices.</p><p>Your bag, wishlist and cookbook use this browser’s local storage. Clearing them does not delete orders.</p><button class="line" data-do="clear">Clear local data</button>',
+      '<p>We save your verified email, delivery profile and quote requests in our store database. When you send an enquiry, we save the details you provide so the team can respond. Use the account page to update delivery details for future orders. Sign out on shared devices.</p><p>Your bag, wishlist and cookbook use this browser’s local storage. Clearing them does not delete orders.</p><button class="line" data-do="clear">Clear local data</button>',
     );
   function record(o, i) {
     const c = o.contact;
@@ -350,6 +356,7 @@ function installAccounts() {
       safeError(null, error.message);
     }
   });
+  installEnquiryForm(api);
   return {
     async init() {
       try {
@@ -360,6 +367,7 @@ function installAccounts() {
       }
     },
     mount() {
+      if (session.enabled) installSellerViews(api);
       if ($("#sellerPanel"))
         mountSeller($("#sellerPanel"), session.enabled ? api : null, statuses);
       if ($("#history")) {

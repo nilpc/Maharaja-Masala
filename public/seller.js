@@ -6,7 +6,7 @@ function watchOrders(root, refresh) {
       document.removeEventListener("visibilitychange", run);
       return;
     }
-    if (document.hidden || busy) return;
+    if (document.hidden || root.hidden || busy) return;
     busy = true;
     try {
       await refresh();

@@ -183,6 +183,51 @@ async function build({
       message: { message: "Too many attempts. Please try again later." },
     });
   const authLimit = limit(40);
+  api.post("/enquiries", limit(12), async (req, res) => {
+    check(db, "Enquiries are temporarily unavailable.", 503);
+    const { requestId, source, category } = req.body;
+    const clean = (value) => (typeof value === "string" ? value.trim() : "");
+    const name = clean(req.body.name),
+      city = clean(req.body.city),
+      message = clean(req.body.message);
+    const email = emailOf(req.body.email);
+    const categories = [
+      "Product information",
+      "Retail",
+      "Wholesale",
+      "Distribution",
+      "Delivery",
+      "Quality documents",
+    ];
+    check(
+      isId(requestId) &&
+        ["Contact", "Distributor", "Wholesale"].includes(source) &&
+        categories.includes(category) &&
+        (source !== "Distributor" || category === "Distribution") &&
+        name.length >= 2 &&
+        name.length <= 80 &&
+        city.length >= 2 &&
+        city.length <= 100 &&
+        message.length >= 5 &&
+        message.length <= 600 &&
+        ![name, city, message].some((value) =>
+          value.includes(String.fromCharCode(0)),
+        ),
+      "Check your name, city and message.",
+    );
+    const values = [requestId, source, category, name, city, email, message];
+    const result = await one(
+      "INSERT INTO shop_enquiries (request_id,source,category,name,city,email,message,id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(request_id) DO NOTHING RETURNING id",
+      [...values, randomUUID()],
+    );
+    if (result) return res.status(201).json(result);
+    const previous = await one(
+      "SELECT id FROM shop_enquiries WHERE request_id=$1 AND source=$2 AND category=$3 AND name=$4 AND city=$5 AND email=$6 AND message=$7",
+      values,
+    );
+    check(previous, "This enquiry changed. Please submit it again.", 409);
+    res.json(previous);
+  });
   async function who(req) {
     const sid = req.cookies.shop;
     if (!sid || !db) return null;
@@ -454,6 +499,18 @@ async function build({
     next();
   });
 
+  api.get("/seller/enquiries", async (req, res) => {
+    const offset = Number(req.query.offset ?? 0);
+    check(
+      Number.isSafeInteger(offset) && offset >= 0 && offset <= 10000000,
+      "Invalid enquiries page.",
+    );
+    const records = await rows(
+      "SELECT id,source,category,name,city,email,message,created FROM shop_enquiries ORDER BY created DESC,id DESC LIMIT 26 OFFSET $1",
+      [offset],
+    );
+    res.json({ enquiries: records.slice(0, 25), more: records.length > 25 });
+  });
   api.post("/seller/retry", limit(20), async (req, res) => {
     const { id, revision } = req.body;
     check(

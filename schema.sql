@@ -35,3 +35,16 @@ CREATE TABLE IF NOT EXISTS shop_updates (
  created timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY(order_id,revision)
 );
+
+CREATE TABLE IF NOT EXISTS shop_enquiries (
+ id uuid PRIMARY KEY,
+ request_id uuid NOT NULL UNIQUE,
+ source text NOT NULL CHECK (source IN ('Contact','Distributor','Wholesale')),
+ category text NOT NULL,
+ name text NOT NULL,
+ city text NOT NULL,
+ email text NOT NULL,
+ message text NOT NULL,
+ created timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS shop_enquiries_recent ON shop_enquiries(created DESC,id DESC);

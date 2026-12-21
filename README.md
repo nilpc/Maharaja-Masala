@@ -37,7 +37,11 @@ Without a database the dashboard shows fictional examples. Changes reset on relo
 
 Run a test request in staging and verify sign-out, repeat sign-in, seller updates, and the saved address. Production requires HTTPS, database credentials, Google and email configuration. Bind the service behind a trusted HTTPS proxy. Configure TRUST_PROXY_HOPS only when the service is reachable exclusively through a known fixed proxy chain that replaces incoming forwarded client addresses. The default is direct connections. Use shared rate limiting if scaling to multiple instances.
 
-Only customer profiles and orders are connected to PostgreSQL. The catalogue is file-based. Saved recipes and the bag stay on the device, and separate contact and distribution enquiries remain demos. Product mockups, pack sizes, process illustrations and business policies need review before launch. The Goshala link is a landmark.
+Customer profiles, orders and enquiries are stored in PostgreSQL. The catalogue is file-based. Saved recipes and the bag stay on the device. Product mockups, pack sizes, process illustrations and business policies need review before launch. The Goshala link is a landmark.
+
+## Enquiries
+
+Contact, distributor and wholesale forms save enquiries and return a reference without requiring sign-in. The authenticated seller can read them under Enquiries and reply using the email link.
 
 ## Order workflow
 

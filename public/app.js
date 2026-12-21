@@ -204,19 +204,25 @@ function detail(p){
  <div><small>${p.category}</small><div class="row"><h2>${p.name}</h2>${fav(p)}</div><p>${p.description}</p><label>Pack size<select aria-label="Pack size">${products.filter(x=>x.category===p.category&&(p.category==='Dry Chilli'||x.id===p.id||['chilli','guntur'].includes(p.id)&&['chilli','guntur'].includes(x.id))).map(x=>`<option value="${x.id}" ${x.id===p.id?'selected':''}>${esc(size(x))} · ${x.name}</option>`).join('')}</select></label>${buy(p)}<p>Price by quote · ${esc(available(p))}</p><details><summary>Ingredients & label</summary><p>${esc(state.stock[p.id]?.ingredients||'Confirm exact ingredients and allergens on the pack or request a label from the seller.')}</p></details><details><summary>Storage & shelf life</summary><p>Keep sealed in a cool, dry cupboard. Follow the best-before date printed on your batch.</p></details></div></div></div><div class="stickyBuy">${buy(p)}</div>
  <section class="linen"><div class="wrap section split">${profile(p)}${photoFor(n[4][0])}</div></section>`+band('Recommended dishes','In the kitchen',dishCards(n[4]))+band('Pairings','Complete your spice box',grid(related),'linen')+band('Customer reviews','From our customers',state.quotes.filter(q=>q.status==='Completed'&&q.review&&q.packs?.[p.id]).map(q=>'<p>Demo order · '+q.rating+'/5 · '+esc(q.review)+'</p>').join('')||'<p>No verified reviews yet for this spice.</p>','center')
 }
-function enquiry(kind){return `<section class="linen" id="enquiry"><div class="wrap section split"><div>${heading(kind==='Distribution'?'Partnerships':'Contact the team',kind==='Distribution'?'Introduce your business.':'How can we help?')}<p>Tell us what you need, your location and the quantities you have in mind.</p>${notice}</div><form id="ask"><label>Enquiry type<select name="type">${['Product information','Retail','Wholesale','Distribution','Delivery','Quality documents'].map(t=>'<option '+(t===kind?'selected':'')+'>'+t+'</option>').join('')}</select></label>${input('name','Name or business','','required maxlength="80"')}${input('city','City or service area','','required')}${input('mail','Email','','type="email" required')}<label>Message<textarea name="message" required maxlength="600"></textarea></label><button class="cta">Create demo enquiry →</button></form></div></section>`}
+function enquiry(kind){
+ const distribution=kind==='Distribution'
+ const source=distribution?'Distributor':kind==='Wholesale'?'Wholesale':'Contact'
+ return `<section class="linen" id="enquiry"><div class="wrap section split"><div>${heading(distribution?'Partnerships':'Contact the team',distribution?'Introduce your business.':'How can we help?')}<p>Tell us what you need, your location and the quantities you have in mind.</p><p>The Maharaja team will use your email to respond. <a href="#privacy">Privacy information</a></p></div>
+ <form id="ask" data-source="${source}">${distribution?'<input type="hidden" name="category" value="Distribution">':'<label>Enquiry type<select name="category">'+['Product information','Retail','Wholesale','Distribution','Delivery','Quality documents'].map(t=>'<option '+(t===kind?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'}
+ ${input('name','Name or business','','required minlength="2" maxlength="80" autocomplete="organization"')}${input('city','City or service area','','required minlength="2" maxlength="100"')}${input('email','Email','','type="email" required maxlength="254" autocomplete="email"')}
+ <label>Message<textarea name="message" required minlength="5" maxlength="600"></textarea></label>
+ <button class="cta">${distribution?'Send distributor enquiry':'Send enquiry'} →</button><p role="status" class="enquiry-feedback"></p><p role="alert" class="enquiry-feedback"></p></form></div></section>`
+}
 const delivery=()=>band('Shipping & logistics','Delivery to your area',columns([['Destination',state.info.area||'Include your city and PIN code so the seller can check delivery coverage.'],['Freight','The number and size of packs determine the shipment weight. Ask for freight with your quote.'],['Dispatch','Confirm availability and delivery dates with the seller before making a commitment.']]))
 pages.distributor=()=>cover('valley','Trade partnerships','Grow with <em>Maharaja.</em>','Looking to supply Maharaja spices to stores in your area? Tell us about your network.',jump('enquiry','Apply as a distributor'))+band('Getting started','What to include',columns([['Your territory','List the towns, markets and routes you already serve.'],['Your customers','Tell us about your retail, catering or restaurant network.'],['Your requirements','Share the pack sizes and approximate monthly volumes you need.']]))+enquiry('Distribution')+delivery()+faq()
 pages.contact=()=>cover('story','Contact Maharaja','Let’s <em>talk.</em>','Ask about a packet, plan a wholesale order or find us on Kathal Road in Silchar.',jump('enquiry','Make an enquiry'))+contactPage().split('<section class="wrap section faq"')[0]+enquiry('Product information')+delivery()+faq()
 const table=()=>`<form id="catalogue">${products.map(p=>`<div class="packRow">${img(p)}<a href="#item-${p.id}">${p.name}</a><span>${esc(size(p))}</span><label>Packs<input type="number" min="0" max="999" value="0" aria-label="${p.name} packs" name="${p.id}" ${available(p)==='Unavailable'?'disabled':''}></label></div>`).join('')}<div class="row total"><b id="selectedPacks">0 packs</b><button class="cta">Add to quote →</button></div></form>`
 pages.bulk=()=>cover('trade','Wholesale orders','Stock your <em>kitchen.</em>','Compare all nine spices and request a single quote for a mixed order.',jump('builder','Build a quote'))+band('For trade buyers','Who we supply',columns([['Retailers','Choose shelf packs across the range.'],['Restaurants & caterers','Plan quantities for daily menus and events.'],['Distributors','Discuss supply for your sales territory.']]))+band('Pack comparison','Build your order','<div id="builder">'+table()+'</div>','linen')+band('How it works','From selection to quote',columns([['Select','Choose the number of packs for each spice above.'],['Review','Check your selection and provide your delivery city.'],['Track','Follow your request from the account page.']]),'journey')+cover('valley','Distribution','Partner with <em>us.</em>','Introduce your business and the markets you serve.',cta('distributor','Explore partnerships'))+delivery()+enquiry('Wholesale')+faq()
-const oldAdmin=pages.admin,oldSaved=pages.saved
+const oldSaved=pages.saved
 const recent=()=>band('Your history','Recently viewed',state.recent.length?grid(state.recent.map(product)):empty('Your most recent spices will appear here.'),'linen')
 function empty(msg){return '<div class="empty"><span class="circle c0"></span><p>'+msg+'</p>'+cta('products','Discover spices')+'</div>'}
-const inbox=()=>state.inbox.map(q=>'<p>'+q.id+' · '+esc(q.kind)+' · Received in demo</p>').join('')||'<p>No demo enquiries yet.</p>'
 pages.saved=()=> (state.saved.length?oldSaved():page('Wishlist','Saved spices',empty('Use the heart on any packet to keep it here.')))+band('Suggestions','Try these next',grid(products.filter(p=>!state.saved.includes(p.id)).slice(0,3)))+recent()
 
-pages.admin=()=>oldAdmin()+band('Seller inbox','Demo enquiries',inbox(),'linen')
 const groups={Shop:[['products','All spices'],['category-0','Ground spices'],['category-1','Whole spices'],['category-2','Dry chillies'],['guide','Spice guide']],Wholesale:[['bulk','Wholesale catalogue'],['distributor','Become a distributor'],['account','Track orders']],Story:[['about','Our story'],['quality','Quality & process']]}
 const links=arr=>arr.map(([id,t])=>'<a href="#'+id+'">'+t+'</a>').join('')
 const toggle=key=>`<button data-do="menu" data-group="${key}" aria-expanded="false" aria-controls="menu">${key==='Story'?'Our story':key} <svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>`
@@ -233,7 +239,7 @@ function expand(b){
  menu(true);all('[data-do=menu]').forEach(el=>el.setAttribute('aria-expanded',el===b))
 }
 function ready(){
- all('nav button').forEach(el=>el.classList.toggle('active',groups[el.dataset.group].some(([id])=>id===route)||el.dataset.group==='Shop'&&route.startsWith('item-')))
+ all('nav button[data-group]').forEach(el=>el.classList.toggle('active',groups[el.dataset.group].some(([id])=>id===route)||el.dataset.group==='Shop'&&route.startsWith('item-')))
  accounts.mount()
  all('#catalogue input').forEach(el=>el.oninput=()=>$('#selectedPacks').textContent=all('#catalogue input').reduce((s,n)=>s+Number(n.value),0)+' packs')
  let variant=$('[aria-label="Pack size"]');if(variant&&variant.options.length===1){variant.disabled=true;variant.style.opacity=1}if(variant)variant.onchange=()=>location.hash='item-'+variant.value
@@ -252,15 +258,13 @@ document.addEventListener('click',e=>{
 
 })
 document.addEventListener('submit',e=>{
- let f=e.target;if(!['catalogue','ask'].includes(f.id))return
+ let f=e.target;if(f.id!=='catalogue')return
  e.preventDefault();e.stopImmediatePropagation();const d=Object.fromEntries(new FormData(f))
- if(f.id==='catalogue'){
+
  if(!Object.values(d).some(Number))return toast('Choose at least one pack')
  for(const [id,n] of Object.entries(d))if(+n)state.cart[id]=Math.min(999,(state.cart[id]||0)+Number(n))
  persist();f.reset();$('#selectedPacks').textContent='0 packs';bag()
- }else if(f.id==='ask'){
- const id='EN-'+(1001+state.inbox.length);state.inbox.unshift({id,kind:d.type});persist();f.reset();show('Demo enquiry saved','<p>'+id+' · Only the reference and enquiry type are kept locally. No message was sent.</p>'+cta('account','View enquiries'))
- }
+
 },true)
 
 

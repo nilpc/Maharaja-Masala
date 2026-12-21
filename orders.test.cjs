@@ -72,6 +72,32 @@ test("guest history, verified Google linking, ownership, seller updates and retr
   const guest = browser(),
     other = browser(),
     email = "customer@gmail.com";
+  const enquiry = {
+    requestId: randomUUID(),
+    source: "Contact",
+    category: "Delivery",
+    name: "Test contact",
+    city: "Silchar",
+    email: "reply@example.com",
+    message: "Can you deliver to Silchar?",
+  };
+  await guest("enquiries", enquiry, 403, "https://example.com");
+  await guest("enquiries", { ...enquiry, message: " " }, 400);
+  await guest("enquiries", { ...enquiry, source: "Distributor" }, 400);
+  const contactEnquiry = await guest("enquiries", enquiry, 201);
+  assert.equal((await guest("enquiries", enquiry)).id, contactEnquiry.id);
+  await guest("enquiries", { ...enquiry, city: "Changed" }, 409);
+  const distributorEnquiry = await guest(
+    "enquiries",
+    {
+      ...enquiry,
+      requestId: randomUUID(),
+      source: "Distributor",
+      category: "Distribution",
+    },
+    201,
+  );
+  await guest("seller/enquiries", null, 401);
   await guest("orders", null, 401);
   await guest("email/start", { email }, 403, "https://example.com");
   await guest("email/start", { email });
@@ -96,6 +122,7 @@ test("guest history, verified Google linking, ownership, seller updates and retr
   assert.equal((await guest("orders", order)).id, id);
   await guest("orders", { ...order, city: "Changed" }, 409);
   assert.equal((await guest("orders")).length, 1);
+  await guest("seller/enquiries", null, 403);
   await guest("seller/orders", null, 403);
   await guest("logout", {});
   await guest("orders", null, 401);
@@ -125,6 +152,20 @@ test("guest history, verified Google linking, ownership, seller updates and retr
     nonce: (await seller("session")).nonce,
   };
   await seller("google", { credential: "valid" });
+  const inbox = await seller("seller/enquiries");
+  assert.deepEqual(
+    new Set(inbox.enquiries.map((e) => e.id)),
+    new Set([contactEnquiry.id, distributorEnquiry.id]),
+  );
+  assert.equal(
+    inbox.enquiries.find((e) => e.id === distributorEnquiry.id).source,
+    "Distributor",
+  );
+  assert.equal(
+    inbox.enquiries.find((e) => e.id === contactEnquiry.id).message,
+    enquiry.message,
+  );
+  await seller("seller/enquiries?offset=-1", null, 400);
   assert.equal((await seller("seller/orders"))[0].email, email);
   assert.equal(sent.length, 1);
   const pdf = "orders/" + id + "/invoice";
