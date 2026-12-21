@@ -15,6 +15,8 @@ test("guest history, verified Google linking, ownership, seller updates and retr
     EMAIL_FROM: "test",
     RESEND_API_KEY: "stub",
   };
+  const sent = [];
+  let failNext = false;
   let claims;
   const google = {
     verifyIdToken: async ({ audience, idToken }) => {
@@ -27,6 +29,13 @@ test("guest history, verified Google linking, ownership, seller updates and retr
     db,
     env,
     google,
+    notify: async (_, to, body, key) => {
+      if (failNext) {
+        failNext = false;
+        throw Error("temporary");
+      }
+      sent.push({ to, ...body, key });
+    },
     deliver: async (_, email, code) => mail.set(email, code),
   });
   await app.listen(0, "127.0.0.1");
@@ -53,8 +62,10 @@ test("guest history, verified Google linking, ownership, seller updates and retr
         let [name, val] = c.split(";")[0].split("=");
         jar[name] = val;
       }
-      let data = await r.json();
-      assert.equal(r.status, status, path + ": " + JSON.stringify(data));
+      let data = r.headers.get("content-type").includes("application/pdf")
+        ? Buffer.from(await r.arrayBuffer())
+        : await r.json();
+      assert.equal(r.status, status, path);
       return data;
     };
   }
@@ -115,6 +126,11 @@ test("guest history, verified Google linking, ownership, seller updates and retr
   };
   await seller("google", { credential: "valid" });
   assert.equal((await seller("seller/orders"))[0].email, email);
+  assert.equal(sent.length, 1);
+  const pdf = "orders/" + id + "/invoice";
+  await other(pdf, null, 404);
+  await googleUser(pdf, null, 409);
+  await other("orders/cancel", { id, revision: 0 }, 409);
   const update = {
     id,
     status: "Dispatched",
@@ -157,6 +173,63 @@ test("guest history, verified Google linking, ownership, seller updates and retr
     { email: "test@example.org", code: mail.get("test@example.org") },
     401,
   );
+
+  for (const client of [seller, back]) {
+    const doc = await client(pdf);
+    assert.equal(doc.subarray(0, 5).toString(), "%PDF-");
+    assert.ok(doc.length > 2000);
+  }
+  await back("orders/cancel", { id, revision: 1 }, 409);
+  assert.equal(sent.length, 2);
+  assert.ok(sent[1].text.includes("Parcel 123"));
+  assert.ok(!sent[1].text.includes("Private"));
+  await seller("seller/orders", {
+    ...update,
+    revision: 1,
+    internal_note: "Private edited",
+  });
+  assert.equal(sent.length, 2);
+  for (const decision of ["Approve", "Decline"]) {
+    const next = await back(
+      "orders",
+      { ...order, requestId: randomUUID() },
+      201,
+    );
+    const cancel = { id: next.id, revision: 0 };
+    await back("orders/cancel", cancel);
+    await back("orders/cancel", cancel, 409);
+    const review = {
+      ...update,
+      id: next.id,
+      revision: 1,
+      status: "Received",
+      tracking: "",
+      price: null,
+    };
+    await seller("seller/orders", review, 400);
+    failNext = true;
+    await seller("seller/orders", { ...review, decision });
+    const row = (await seller("seller/orders")).find((o) => o.id === next.id);
+    assert.equal(row.notices[0].delivery, "Failed");
+    await back("seller/retry", { id: next.id, revision: 2 }, 403);
+    assert.equal(
+      (await seller("seller/retry", { id: next.id, revision: 2 })).delivery,
+      "Sent",
+    );
+    await seller("seller/retry", { id: next.id, revision: 2 }, 409);
+    const received = (await back("orders")).find((o) => o.id === next.id);
+    assert.equal(
+      received.status,
+      decision === "Approve" ? "Cancelled" : "Received",
+    );
+    assert.equal(
+      received.cancellation,
+      decision === "Approve" ? "Approved" : "Declined",
+    );
+    assert.equal(received.notices, undefined);
+  }
+  assert.ok(sent.every((m) => m.to === email));
+  assert.equal(new Set(sent.map((m) => m.key)).size, sent.length);
   const film = await fetch(url.replace("api/", "images/spices-film.mp4"), {
     headers: { Range: "bytes=0-63" },
   });

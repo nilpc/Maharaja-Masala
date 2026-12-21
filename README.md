@@ -38,3 +38,13 @@ Without a database the dashboard shows fictional examples. Changes reset on relo
 Run a test request in staging and verify sign-out, repeat sign-in, seller updates, and the saved address. Production requires HTTPS, database credentials, Google and email configuration. Bind the service behind a trusted HTTPS proxy. Configure TRUST_PROXY_HOPS only when the service is reachable exclusively through a known fixed proxy chain that replaces incoming forwarded client addresses. The default is direct connections. Use shared rate limiting if scaling to multiple instances.
 
 Only customer profiles and orders are connected to PostgreSQL. The catalogue is file-based. Saved recipes and the bag stay on the device, and separate contact and distribution enquiries remain demos. Product mockups, pack sizes, process illustrations and business policies need review before launch. The Goshala link is a landmark.
+
+## Order workflow
+
+The customer history and seller dashboard check for changes every six seconds while visible. Returning to the tab also requests an update. An unsaved seller form keeps its draft if a buyer requests cancellation concurrently. Review the new version before saving.
+
+Buyers can request cancellation once before dispatch. Sellers approve or decline on the order page. Approval ends the order. A decline preserves its previous stage. A priced, non-cancelled order has a downloadable pro forma PDF for its customer and the authenticated seller. The store does not charge payments or issue tax invoices.
+
+Each customer-facing change records a notification in shop_updates in the same SQL statement. Sent means Resend accepted it. Check delivery in the Resend dashboard. Retry failed or pending notifications from the order detail page. Set a verified EMAIL_FROM, RESEND_API_KEY and canonical APP_ORIGIN on the server. Test-mode Resend delivery is limited to the account owner. Private note edits do not generate emails.
+
+Seller analytics use order creation date for the selected period. Delivered value includes closed orders previously marked Delivered. Open quotes cover priced, confirmed and dispatched requests. Product rankings count delivered packs. The figures include any test orders in the same database.

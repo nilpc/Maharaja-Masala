@@ -6,3 +6,5 @@
 !schema.sql
 !package.json
 !package-lock.json
+
+!order-tools.cjs

@@ -25,3 +25,13 @@ ALTER TABLE shop_orders
  ADD COLUMN IF NOT EXISTS internal_note text NOT NULL DEFAULT '',
  ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0,
  ADD COLUMN IF NOT EXISTS activity jsonb NOT NULL DEFAULT '[]'::jsonb;
+
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS cancellation text NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS shop_updates (
+ order_id uuid REFERENCES shop_orders(id) ON DELETE CASCADE,
+ revision integer NOT NULL,
+ event text NOT NULL, price integer, tracking text NOT NULL,
+ delivery text NOT NULL DEFAULT 'Pending',
+ created timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(order_id,revision)
+);

@@ -5,7 +5,7 @@
   "scripts": {
     "start": "node server.cjs",
     "dev": "node server.cjs",
-    "lint": "node --check public/app.js && node --check public/journal.js && node --check server.cjs && node --check public/accounts.js && node --check public/seller.js",
+    "lint": "node --check public/app.js && node --check public/journal.js && node --check order-tools.cjs && node --check server.cjs && node --check public/accounts.js && node --check public/seller.js",
     "build": "node check.cjs",
     "test": "npm run lint && npm run build && node --test orders.test.cjs"
   },
@@ -17,6 +17,7 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.6",
     "google-auth-library": "^11.4.1",
+    "pdfkit": "^0.21.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"

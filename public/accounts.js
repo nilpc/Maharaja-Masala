@@ -122,7 +122,7 @@ function installAccounts() {
           user.profile.name
             ? "Welcome, " + esc(user.profile.name)
             : "Your account",
-          `${logout()}<div id="accountError" role="alert"></div><details><summary>Delivery profile</summary><form id="delivery">${fields()}<button class="cta">Save details</button>${err}</form></details><div class="row historyTitle"><h3>Order history</h3><button class="line" data-auth="refresh">Refresh</button></div><div id="history" aria-live="polite">Loading your orders…</div>${user.seller ? cta("admin", "Manage orders") : ""}`,
+          `${logout()}<div id="accountError" role="alert"></div><details><summary>Delivery profile</summary><form id="delivery">${fields()}<button class="cta">Save details</button>${err}</form></details><div class="row historyTitle"><h3>Order history</h3><span class="sync-state" id="guestSync">Checking…</span><button class="line" data-auth="refresh">Refresh</button></div><div id="history" aria-live="polite">Loading your orders…</div>${user.seller ? cta("admin", "Manage orders") : ""}`,
         ) +
         band(
           "On this device",
@@ -156,27 +156,48 @@ function installAccounts() {
     );
   function record(o, i) {
     const c = o.contact;
-    return `<article class="record"><div class="row"><strong>MM-${o.id.slice(0, 8).toUpperCase()}</strong><span>${new Date(o.created).toLocaleDateString("en-IN")} · ${esc(o.status)}</span></div>
- ${o.status === "Closed" ? "" : '<progress max="6" value="' + (statuses.indexOf(o.status) + 1) + '" aria-label="Order progress"></progress>'}
- <p>${o.lines.map((l) => esc(l.name) + " · " + esc(l.size) + " × " + l.qty).join("<br>")}</p>${o.price ? "<strong>Estimate including delivery ₹" + Number(o.price).toLocaleString("en-IN") + "</strong>" : ""}
- <details><summary>Delivery details</summary><p>${[c.name, c.phone, c.street, c.city, c.pin, o.email].filter(Boolean).map(esc).join(" · ")}</p></details>
- ${o.tracking ? "<p>Tracking &amp; delivery updates &middot; " + esc(o.tracking) + "</p>" : ""}<button class="line" data-reorder="${i}">Add these items again</button></article>`;
+    const steps = statuses.slice(0, 6),
+      position = steps.indexOf(o.status);
+    const pending = o.cancellation === "Requested";
+    const eligible = position >= 0 && position < 4 && !o.cancellation;
+    return `<article class="record order-sheet"><div class="row"><strong>MM-${o.id.slice(0, 8).toUpperCase()}</strong><span>${new Date(o.created).toLocaleDateString("en-IN")} · ${esc(o.status)}</span></div>
+ ${position < 0 ? "" : `<ol class="order-steps" aria-label="Order progress">${steps.map((v, j) => `<li class="${j <= position ? "done" : ""}" ${j === position ? 'aria-current="step"' : ""}>${v}</li>`).join("")}</ol>`}
+ <p>${o.lines.map((l) => esc(l.name) + " · " + esc(l.size) + " × " + l.qty).join("<br>")}</p>
+ ${o.price && o.status !== "Cancelled" ? `<strong>Estimate including delivery ₹${o.price.toLocaleString("en-IN")}</strong>` : ""}
+ <details><summary>Delivery details</summary><p>${[c.name, c.phone, c.street, c.city, c.pin].map(esc).join(" · ")}</p></details>
+ ${o.tracking ? `<p>Tracking &amp; delivery updates · ${esc(o.tracking)}</p>` : ""}
+ ${pending ? '<p class="order-flag">Cancellation requested. Waiting for the seller to review.</p>' : o.cancellation === "Declined" ? "<p>The seller declined your cancellation request.</p>" : ""}
+ <div class="order-links">${invoiceLink(o)}<button class="line" data-reorder="${i}">Add these items again</button>${eligible ? `<button class="order-cancel" data-cancel="${o.id}">Request cancellation</button>` : ""}</div></article>`;
   }
-  async function history() {
-    const root = $("#history"),
-      version = ++queryVersion;
-    if (!root || !user) return;
+  let historyBusy = false;
+  async function history(automatic = false) {
+    const root = $("#history");
+    if (!root || !user || (automatic && historyBusy)) return;
+    const version = ++queryVersion;
+    historyBusy = true;
     try {
       const data = await api("orders");
       if (!root.isConnected || version !== queryVersion) return;
+      const signature = JSON.stringify(data);
+      const indicator = $("#guestSync");
+      if (indicator) indicator.textContent = "Auto-updating";
+      if (root.orderSnapshot === signature) return;
+      root.orderSnapshot = signature;
       orders = data;
       root.innerHTML =
-        data.map((o, i) => record(o, i)).join("") ||
+        data.map(record).join("") ||
         "<p>No order requests yet.</p>" + cta("products", "Browse spices");
     } catch (e) {
-      if (root.isConnected) root.textContent = e.message;
+      if (root.isConnected) {
+        if (!root.orderSnapshot) root.textContent = e.message;
+        const indicator = $("#guestSync");
+        if (indicator) indicator.textContent = "Reconnecting…";
+      }
+    } finally {
+      if (version === queryVersion) historyBusy = false;
     }
   }
+
   async function authenticated(path, body) {
     const data = await api(path, body);
     forget();
@@ -286,10 +307,29 @@ function installAccounts() {
     true,
   );
   document.addEventListener("click", async (e) => {
-    const b = e.target.closest("[data-auth],[data-reorder]");
+    const b = e.target.closest("[data-auth],[data-reorder],[data-cancel]");
     if (!b) return;
     try {
-      if (b.dataset.auth === "logout") {
+      if (b.dataset.cancel) {
+        const o = orders.find((x) => x.id === b.dataset.cancel);
+        if (
+          !o ||
+          !confirm(
+            "Request cancellation of MM-" +
+              o.id.slice(0, 8).toUpperCase() +
+              "? The seller will review your request.",
+          )
+        )
+          return;
+        b.disabled = true;
+        try {
+          await api("orders/cancel", { id: o.id, revision: o.revision });
+          await history();
+          toast("Cancellation requested");
+        } finally {
+          b.disabled = false;
+        }
+      } else if (b.dataset.auth === "logout") {
         await api("logout", {});
         forget();
         updates?.postMessage("signed-out");
@@ -322,7 +362,10 @@ function installAccounts() {
     mount() {
       if ($("#sellerPanel"))
         mountSeller($("#sellerPanel"), session.enabled ? api : null, statuses);
-      if ($("#history")) history();
+      if ($("#history")) {
+        history();
+        watchOrders($("#history"), () => history(true));
+      }
       if ($("#googleButton")) googleButton();
     },
   };
