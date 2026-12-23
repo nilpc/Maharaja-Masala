@@ -1,6 +1,6 @@
 const fs = require("fs"),
   path = require("path");
-module.exports = (app, ops, origin, prod, one) => {
+module.exports = (app, ops, origin, prod, one, db) => {
   const html = fs.readFileSync(
     path.join(__dirname, "public", "index.html"),
     "utf8",
@@ -28,8 +28,8 @@ module.exports = (app, ops, origin, prod, one) => {
       return res.redirect(308, "/contact?topic=distributor");
     if (key === "saved") return res.redirect("/wishlist");
     if (key === "health") {
-      await one("SELECT 1");
-      return res.json({ ready: true });
+      if (db) await one("SELECT 1");
+      return res.json({ ready: true, database: Boolean(db) });
     }
     if (key === "robots.txt")
       return res
@@ -82,7 +82,11 @@ module.exports = (app, ops, origin, prod, one) => {
     const image =
       origin +
       (p
-        ? p.image || "/images/" + p.id + "1080.webp"
+        ? p.image
+          ? p.image.startsWith("/")
+            ? p.image
+            : "/" + p.image
+          : "/images/" + p.id + "1080.webp"
         : "/images/motion-poster.webp");
     const ld = {
       "@context": "https://schema.org",

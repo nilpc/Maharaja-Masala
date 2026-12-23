@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 COPY public ./public
-COPY reports.cjs cod.cjs cod.sql server.cjs order-tools.cjs operations.cjs pages.cjs schema.sql operations.sql ./
+COPY reports.cjs cod.cjs cod.sql server.cjs validation.cjs auth.cjs delivery.cjs order-tools.cjs operations.cjs pages.cjs schema.sql operations.sql ./
 USER node
 ENV HOST=0.0.0.0 PORT=3000 NODE_ENV=production
 EXPOSE 3000

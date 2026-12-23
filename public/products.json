@@ -25,8 +25,7 @@
     "name": "Cumin Seeds",
     "size": "Weight on request",
     "category": "Whole Spices",
-    "description": "Bloom whole jeera in hot oil or ghee for a fragrant base.",
-    "image": "cumin-match-hd.webp"
+    "description": "Bloom whole jeera in hot oil or ghee for a fragrant base."
   },
   {
     "id": "guntur",
@@ -47,7 +46,6 @@
     "name": "Teja Yellow",
     "size": "10 kg",
     "category": "Dry Chilli",
-    "image": "teja-white-hd.webp",
     "description": "Whole dry chilli, Teja Yellow variety. Add whole to hot oil for a fragrant tadka."
   },
   {
@@ -55,7 +53,6 @@
     "name": "Teja Green",
     "size": "10 kg",
     "category": "Dry Chilli",
-    "image": "teja-green-10kg-hd.webp",
     "description": "Whole dry chilli, Teja Green variety. Toast and grind for homemade masala blends."
   },
   {
@@ -63,7 +60,6 @@
     "name": "Dry Chilli (Regular)",
     "size": "10 kg",
     "category": "Dry Chilli",
-    "image": "dry-chilli-left-hd.webp",
     "description": "Regular whole dry chilli for everyday cooking. Use whole for tempering or crush into flakes."
   }
 ]

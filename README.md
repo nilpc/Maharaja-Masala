@@ -4,7 +4,7 @@ NestJS storefront for Star Food Udyog. Customers can browse anonymously. At chec
 
 ## Run locally
 
-Use Node.js 22 or newer. Run `npm ci`, `npm test`, then `npm start`. Visit http://localhost:3000/#account. Without configuration the catalogue remains available but customer checkout is disabled. The tests use an isolated PGlite database and fake identity and mail providers. They never use production credentials.
+Use Node.js 22 or newer. Run `npm ci`, `npm test`, then `npm start`. Visit http://localhost:3000/account. Without configuration the catalogue remains available but customer checkout is disabled. The tests use an isolated PGlite database and fake identity and mail providers. They never use production credentials.
 
 Copy .env.example to .env for local testing. Supply production secrets through your host and keep .env out of Git and the Docker build context. Docker Compose reads .env at runtime.
 
@@ -27,9 +27,9 @@ Set RESEND_API_KEY and EMAIL_FROM to a [Resend](https://resend.com/docs/api-refe
 
 ## Seller access
 
-Sign in with the operator's Google account, then use the Neon SQL editor to look up its subject with `SELECT google_sub FROM shop_customers WHERE email = 'operator@example.com';` using the actual verified email. Confirm the account is correct before setting SELLER_GOOGLE_SUB and restarting. Only a Google session for that subject can access /#admin order management. The seller can set an estimate and update each request through dispatch or delivery. Buyers can refresh /#account to see changes and add past items again.
+Sign in with the operator's Google account, then use the Neon SQL editor to look up its subject with `SELECT google_sub FROM shop_customers WHERE email = 'operator@example.com';` using the actual verified email. Confirm the account is correct before setting SELLER_GOOGLE_SUB and restarting. Only a Google session for that subject can access /admin order management. The seller can set an estimate and update each request through dispatch or delivery. Buyers can refresh /account to see changes and add past items again.
 
-Open /#admin to filter by status, search by buyer, phone, reference or item, and open an order. Estimates use whole rupees and include delivery. Tracking details appear in the buyer’s account. Private notes and the activity timeline are available only through the seller API. Closing an order keeps its history. If another tab updated the order, return to All orders, refresh and review the changes before saving again.
+Open /admin to filter by status, search by buyer, phone, reference or item, and open an order. Estimates use whole rupees and include delivery. Tracking details appear in the buyer’s account. Private notes and the activity timeline are available only through the seller API. Closing an order keeps its history. If another tab updated the order, return to All orders, refresh and review the changes before saving again.
 
 Without a database the dashboard shows fictional examples. Changes reset on reload. When upgrading an existing database the startup role needs permission to alter shop_orders, or the owner can apply schema.sql before startup.
 

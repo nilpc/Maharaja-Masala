@@ -352,7 +352,19 @@ function pdf(report, res) {
     if (!page || y > 430) newPage();
     heading();
     if (rows.length) rows.forEach((r, i) => row(r, false, i));
-    else row(["No results"]);
+    else {
+      if (y + 26 > 550) {
+        newPage();
+        heading();
+      }
+      doc.rect(36, y, width, 26).fill("#FFFFFF");
+      doc
+        .font("Helvetica")
+        .fontSize(10)
+        .fillColor("#31241B")
+        .text("No results", 43, y + 7, { width: width - 14 });
+      y += 26;
+    }
     y += 24;
   }
   doc.end();

@@ -309,7 +309,10 @@ function customerTools(api, user, prefs, history) {
       }
       if ("emails" in d) {
         prefs.emailUpdates = b.checked;
-        await api("preferences", prefs);
+        Object.assign(
+          prefs,
+          await api("preferences", { addresses: [], saved: [], ...prefs }),
+        );
       }
       if ("use" in d) {
         user.profile = await api("profile", addresses[d.use]);
@@ -322,7 +325,7 @@ function customerTools(api, user, prefs, history) {
             : addresses.filter((_, i) => i !== Number(d.removeAddress));
         Object.assign(
           prefs,
-          await api("preferences", { ...prefs, addresses: next }),
+          await api("preferences", { saved: [], ...prefs, addresses: next }),
         );
         render();
       }

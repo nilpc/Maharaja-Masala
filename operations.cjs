@@ -1,5 +1,6 @@
 const { randomUUID, createHmac } = require("node:crypto");
 const seeds = require("./public/products.json");
+const { likePattern } = require("./validation.cjs");
 async function migrate(db) {
   await db.query(
     "CREATE TABLE IF NOT EXISTS shop_migrations(version integer PRIMARY KEY, applied timestamptz DEFAULT now())",
@@ -54,6 +55,7 @@ function operations({
   todayInIndia,
   env,
   db,
+  cookieOptions,
 }) {
   const text = (s, max = 150, min = 0) => {
     check(
@@ -69,6 +71,7 @@ function operations({
     !db
       ? seeds.map((p) => ({
           ...p,
+          image: null,
           featured: ["turmeric", "seeds", "teja-green"].includes(p.id),
         }))
       : (
@@ -84,6 +87,7 @@ function operations({
         }));
   api.get("/catalog", async (req, res) => res.json(await catalog()));
   api.get("/image/:id", async (req, res) => {
+    check(db, "Photo unavailable", 404);
     const p = await one("SELECT mime,photo FROM shop_catalog WHERE id=$1", [
       req.params.id,
     ]);
@@ -98,15 +102,26 @@ function operations({
   });
   api.get("/coverage", async (req, res) => {
     check(/^[1-9]\d{5}$/.test(req.query.pin), "Enter a six-digit PIN.");
+    check(db, "Delivery coverage check is temporarily unavailable.", 503);
     const p = await one("SELECT pins FROM shop_settings WHERE id=1");
-    res.json({ covered: p.pins.split(",").includes(req.query.pin) });
+    res.json({ covered: (p?.pins || "").split(",").includes(req.query.pin) });
   });
   api.get("/preferences", async (req, res) =>
     res.json((await required(req)).preferences),
   );
   api.post("/preferences", async (req, res) => {
-    const u = await required(req),
-      { addresses, saved, emailUpdates } = req.body;
+    const u = await required(req);
+    const current = u.preferences || {};
+    const addresses =
+      req.body.addresses === undefined
+        ? current.addresses || []
+        : req.body.addresses;
+    const saved =
+      req.body.saved === undefined ? current.saved || [] : req.body.saved;
+    const emailUpdates =
+      req.body.emailUpdates === undefined
+        ? current.emailUpdates
+        : req.body.emailUpdates;
     check(
       Array.isArray(addresses) &&
         addresses.length <= 10 &&
@@ -131,7 +146,7 @@ function operations({
     await rows("DELETE FROM shop_sessions WHERE customer=$1", [
       (await required(req)).id,
     ]);
-    res.clearCookie("shop", { path: "/api" });
+    res.clearCookie("shop", cookieOptions || { path: "/api" });
     res.json({ ok: true });
   });
   api.get("/notifications", async (req, res) =>
@@ -318,8 +333,8 @@ function operations({
         await paged(
           req,
           res,
-          "SELECT count(*) OVER() AS result_count,c.email,c.profile->>'name' AS name,c.profile->>'city' AS city,count(o.id) AS orders,max(o.created) AS latest FROM shop_customers c JOIN shop_orders o ON c.id=o.customer WHERE lower(c.email||c.profile::text) LIKE $1 GROUP BY c.id ORDER BY max(o.created) DESC,c.id LIMIT 50 OFFSET $2",
-          ["%" + String(req.query.q || "").toLowerCase() + "%", offset(req)],
+          "SELECT count(*) OVER() AS result_count,c.email,c.profile->>'name' AS name,c.profile->>'city' AS city,count(o.id) AS orders,max(o.created) AS latest FROM shop_customers c JOIN shop_orders o ON c.id=o.customer WHERE lower(c.email||c.profile::text) LIKE $1 ESCAPE '\\' GROUP BY c.id ORDER BY max(o.created) DESC,c.id LIMIT 50 OFFSET $2",
+          [likePattern(req.query.q), offset(req)],
         ),
       ),
     );

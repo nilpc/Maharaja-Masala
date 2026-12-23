@@ -6,12 +6,13 @@ function installAccounts() {
     search = "";
   async function syncPrefs() {
     if (!user) return;
-    prefs = await api("preferences");
-    if (prefs.saved) {
-      state.saved = prefs.saved;
+    const raw = await api("preferences");
+    prefs = { addresses: [], saved: [], emailUpdates: true, ...raw };
+    if (Array.isArray(raw.saved)) {
+      state.saved = raw.saved;
       persist();
     } else if (state.saved.length)
-      prefs = await api("preferences", { addresses: [], saved: state.saved });
+      prefs = await api("preferences", { ...prefs, saved: state.saved });
   }
   document.addEventListener("click", async (e) => {
     if (!user) return;

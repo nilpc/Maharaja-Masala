@@ -190,9 +190,10 @@ function workflow({
           ["approveException", "Refunded", "Settled"].includes(action),
       );
       const code = String(randomInt(100000, 1000000));
+      const digest = codeHash([id, revision, action].join("/"), code);
       const x = await one(
         "UPDATE shop_sessions SET approval=$2,approval_until=now()+interval '5 minutes',approval_tries=0 WHERE digest=$1 AND (approval_until IS NULL OR approval_until<now()+interval '4 minutes') RETURNING device_id",
-        [idOf(req), codeHash([id, revision, action].join("/"), code)],
+        [idOf(req), digest],
       );
       check(x, "Wait a minute before sending another approval code.", 429);
       try {
@@ -206,6 +207,10 @@ function workflow({
             id.slice(0, 8).toUpperCase(),
         );
       } catch {
+        await rows(
+          "UPDATE shop_sessions SET approval=NULL,approval_until=NULL WHERE digest=$1 AND approval=$2",
+          [idOf(req), digest],
+        );
         check(false, "Approval email failed.", 503);
       }
       res.json({ ok: true });
