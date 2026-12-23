@@ -196,6 +196,9 @@ function exportSections({ stats: s, sections }) {
   ];
 }
 
+const safeCell = (v) =>
+  typeof v === "string" && /^[=+\-@\t\r]/.test(v) ? "'" + v : v;
+
 async function workbook(report) {
   const book = new ExcelJS.Workbook();
   book.creator = "Maharaja Masala";
@@ -242,7 +245,7 @@ async function workbook(report) {
             : 19;
     });
     for (const values of rows) {
-      const line = sheet.addRow(values);
+      const line = sheet.addRow(values.map(safeCell));
       line.eachCell((cell, n) => {
         if (money.includes(n - 1)) cell.numFmt = "#,##0;[Red](#,##0);0";
         cell.alignment = { vertical: "middle", wrapText: true };

@@ -393,6 +393,14 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
       return (await evaluate(`document.querySelector(${q})?.innerText || ""`)) || "";
     }
 
+    async function setViewport(width, height, mobile = false) {
+      await cdp.send(
+        "Emulation.setDeviceMetricsOverride",
+        { width, height, deviceScaleFactor: 1, mobile },
+        sessionId,
+      );
+    }
+
     return {
       eval: evaluate,
       waitFor,
@@ -404,6 +412,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
       click,
       clickText,
       text,
+      setViewport,
     };
   }
 
@@ -559,6 +568,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
       await buyer.eval(`location.pathname + location.search`),
       "/contact?topic=distributor",
     );
+    await buyer.waitFor(`document.querySelector('#ask select[name="category"]')`);
     assert.equal(
       await buyer.eval(
         `document.querySelector('#ask select[name="category"]')?.value`,
@@ -698,6 +708,79 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     const enquiryText = await seller.text(".enquiry-card");
     assert.match(enquiryText, /Meadow Foods/);
     assert.match(enquiryText, /Distributor partnership/i);
+  });
+
+  await t.test("mobile WCAG 2.2 headings, touch targets, input font sizes, and horizontal overflow", async () => {
+    const routesToCheck = [
+      [buyer, "/", ".featured .card"],
+      [buyer, "/products", ".card"],
+      [buyer, "/products/guntur", ".split h1"],
+      [buyer, "/contact", "#ask"],
+      [buyer, "/account", "main h1"],
+      [seller, "/admin", "#sellerPanel .sales-heading select"],
+      [seller, "/admin?view=overview", ".ops-panel:not([hidden]) .ops-stats"],
+      [seller, "/admin?view=reports", ".report-kpis"],
+      [seller, "/admin?view=catalog", ".ops-panel:not([hidden]) .ops-row button"],
+      [seller, "/admin?view=enquiries", "#sellerEnquiries:not([hidden]) .enquiry-card"],
+      [seller, "/delivery-team", "#deliveryTeam .delivery-team-list .shipment-card"],
+    ];
+    await buyer.setViewport(375, 812, true);
+    await seller.setViewport(375, 812, true);
+    for (const [page, route, readySel] of routesToCheck) {
+      await page.goto(origin + route);
+      await page.waitFor(`document.querySelector(${JSON.stringify(readySel)})`);
+      const audit = await page.eval(`(() => {
+        const isVisible = (el) => {
+          if (el.closest("[hidden]")) return false;
+          const st = getComputedStyle(el);
+          if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        };
+        const overflow = document.documentElement.scrollWidth - window.innerWidth;
+        const headings = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")]
+          .filter(isVisible)
+          .map((el) => Number(el.tagName[1]));
+        const h1Count = headings.filter((n) => n === 1).length;
+        const skips = [];
+        for (let i = 1; i < headings.length; i++) {
+          if (headings[i] - headings[i - 1] > 1) skips.push(headings[i - 1] + "->" + headings[i]);
+        }
+        const primaryNav = document.querySelector("header nav");
+        const navLabel = primaryNav ? primaryNav.getAttribute("aria-label") || "" : "";
+        const smallInputs = [...document.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),select,textarea')]
+          .filter(isVisible)
+          .map((el) => ({
+            tag: el.tagName,
+            name: el.getAttribute("name") || el.getAttribute("aria-label") || el.id || "",
+            size: parseFloat(getComputedStyle(el).fontSize),
+          }))
+          .filter((x) => x.size < 16);
+        const targetSelectors = [
+          ".step button",
+          "#sellerPanel .sales-heading select",
+          "#sellerPanel .os-controls select",
+          ".ops-row button",
+        ];
+        const smallTargets = [];
+        for (const sel of targetSelectors) {
+          for (const el of document.querySelectorAll(sel)) {
+            if (!isVisible(el)) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width < 44 || r.height < 44) {
+              smallTargets.push({ sel, text: el.textContent.trim().slice(0, 24), w: r.width, h: r.height });
+            }
+          }
+        }
+        return { overflow, h1Count, skips, navLabel, smallInputs, smallTargets };
+      })()`);
+      assert.ok(audit.overflow <= 0, route + " overflow: " + audit.overflow);
+      assert.equal(audit.h1Count, 1, route + " visible h1 count");
+      assert.deepEqual(audit.skips, [], route + " heading skips");
+      assert.ok(audit.navLabel.trim().length > 0, route + " primary nav aria-label");
+      assert.deepEqual(audit.smallInputs, [], route + " inputs < 16px");
+      assert.deepEqual(audit.smallTargets, [], route + " touch targets < 44px");
+    }
   });
 
   assert.deepEqual(errors, []);

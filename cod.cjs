@@ -1,5 +1,6 @@
 const { AsyncLocalStorage } = require("node:async_hooks");
 const { randomUUID, randomInt } = require("node:crypto");
+const { safeEqual } = require("./validation.cjs");
 function transactions(db) {
   const context = new AsyncLocalStorage();
   const run = async (fn) => {
@@ -84,6 +85,7 @@ function workflow({
   env,
   todayInIndia,
   deliveryWindow,
+  limit = () => (req, res, next) => next(),
 }) {
   const clean = (value, min = 3) => {
     check(
@@ -103,7 +105,7 @@ function workflow({
       ),
     ),
   );
-  post("/devices/remove", async (req, res) => {
+  post("/devices/remove", limit(30), async (req, res) => {
     check(isId(req.body.id));
     const x = await one(
       "DELETE FROM shop_sessions WHERE customer=$1 AND device_id=$2 AND digest<>$3 RETURNING device_id AS id",
@@ -138,14 +140,14 @@ function workflow({
       at: new Date().toISOString(),
     };
     const r = await change(
-      `UPDATE shop_orders SET discussion=discussion||$4::jsonb,revision=revision+1,updated=now() WHERE id=$1 AND revision=$2 AND ($3::uuid IS NULL OR customer=$3) AND status IN ('Received','Reviewing','Priced') AND cancellation<>'Requested' RETURNING id,revision,price,tracking,'Quote message'::text AS event`,
+      `UPDATE shop_orders SET discussion=discussion||$4::jsonb,revision=revision+1,updated=now() WHERE id=$1 AND revision=$2 AND ($3::uuid IS NULL OR customer=$3) AND status IN ('Received','Reviewing','Priced') AND cancellation<>'Requested' AND jsonb_array_length(discussion) < 100 RETURNING id,revision,price,tracking,'Quote message'::text AS event`,
       [id, revision, seller ? null : u.id, JSON.stringify([entry])],
     );
     check(r, "Refresh the quote.", 409);
     return r;
   };
-  post("/orders/message", note(false));
-  post("/orders/reschedule", async (req) => {
+  post("/orders/message", limit(20), note(false));
+  post("/orders/reschedule", limit(20), async (req) => {
     const u = await required(req),
       { id, revision } = req.body;
     check(isId(id) && Number.isInteger(revision));
@@ -287,8 +289,10 @@ function workflow({
     );
     if (
       !s?.approval ||
-      s.approval !==
-        codeHash([id, revision, action].join("/"), String(approval))
+      !safeEqual(
+        s.approval,
+        codeHash([id, revision, action].join("/"), String(approval)),
+      )
     )
       return Object.assign(
         Error("Request a fresh admin code or check the code."),

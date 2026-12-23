@@ -199,6 +199,7 @@ async function build({
       env,
       todayInIndia,
       deliveryWindow,
+      limit,
     });
   const ops = operations({
     paged,
@@ -216,6 +217,8 @@ async function build({
     env,
     db,
     cookieOptions: auth.cookieOptions,
+    seller: auth.seller,
+    limit,
   });
   const delivery = createDelivery({
     api,
@@ -466,7 +469,7 @@ async function build({
       ),
     );
   });
-  api.post("/profile", async (req, res) => {
+  api.post("/profile", limit(30), async (req, res) => {
     const u = await auth.required(req),
       profile = details(req.body);
     await rows("UPDATE shop_customers SET profile=$1 WHERE id=$2", [
@@ -770,6 +773,9 @@ count(*) FILTER(WHERE cancellation='Requested') AS requests,
     );
     res.json(result);
   });
+  api.use((req, res) => {
+    res.status(404).json({ message: "Not found." });
+  });
   api.use((err, req, res, next) => {
     if (err.type === "entity.parse.failed" || err.type === "entity.too.large")
       return res.status(err.status).json({
@@ -831,12 +837,25 @@ if (require.main === module) {
     : null;
   db?.on("error", () => console.error("Database connection interrupted"));
   build({ db })
-    .then((app) =>
-      app.listen(
+    .then(async (app) => {
+      await app.listen(
         Number(process.env.PORT || 3000),
         process.env.HOST || "127.0.0.1",
-      ),
-    )
+      );
+      let closing = false;
+      const shutdown = async () => {
+        if (closing) return;
+        closing = true;
+        try {
+          await app.close();
+          await db?.end();
+        } finally {
+          process.exit(0);
+        }
+      };
+      process.once("SIGTERM", shutdown);
+      process.once("SIGINT", shutdown);
+    })
     .catch((e) => {
       console.error(
         "Cannot start store. Check database and account configuration.",

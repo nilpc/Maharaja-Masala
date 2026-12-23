@@ -99,7 +99,7 @@ function workspace(api) {
     q = "",
     catalog = [];
   function editor(p = {}) {
-    panel.innerHTML = `<button class="line" data-return>← Catalog</button><h2>${p.id ? "Edit product" : "New product"}</h2>
+    panel.innerHTML = `<button class="line" data-return>← Catalog</button><h1>${p.id ? "Edit product" : "New product"}</h1>
  <div class="ops-fields" id="productEditor">${inputBox("Product name", "name", p.name)}${choices("category", cats, p.category)}${inputBox("Pack size", "size", p.size)}
  <label>Description<textarea name="description" maxlength="650">${esc(p.description)}</textarea></label>
  ${inputBox("Ingredients and allergens", "ingredients", p.ingredients)}${inputBox("Storage and shelf life", "storage", p.storage)}
@@ -112,7 +112,7 @@ function workspace(api) {
     panel.innerHTML = listSkeleton("Loading dashboard…");
     try {
       if (area === "Reports") return await showReports(panel, api);
-      let html = "<h2>" + area + "</h2>";
+      let html = "<h1>" + area + "</h1>";
       if (area === "Overview" || area === "Settings") {
         const { summary: s, metrics: m } = await api("seller/overview");
         html +=
@@ -129,7 +129,7 @@ function workspace(api) {
               ]
                 .map(([label, n]) => "<div><b>" + n + "</b>" + label + "</div>")
                 .join("")}</div>
- <h3>All orders by status</h3>${m.map((x) => '<div class="ops-row"><span>' + esc(x.status) + "</span><strong>" + x.count + "</strong></div>").join("")}<p>Accepted order value · ${moneyIN(m.reduce((s, x) => s + Number(x.value), 0))}</p><a class="line" download="order-summary.csv" href="data:text/csv;charset=utf-8,${encodeURIComponent("Status,Orders,Accepted INR\n" + m.map((x) => [x.status, x.count, x.value].join(",")).join("\n"))}">Download summary CSV</a>`;
+ <h2>All orders by status</h2>${m.map((x) => '<div class="ops-row"><span>' + esc(x.status) + "</span><strong>" + x.count + "</strong></div>").join("")}<p>Accepted order value · ${moneyIN(m.reduce((s, x) => s + Number(x.value), 0))}</p><a class="line" download="order-summary.csv" href="data:text/csv;charset=utf-8,${encodeURIComponent("Status,Orders,Accepted INR\n" + m.map((x) => [x.status, x.count, x.value].join(",")).join("\n"))}">Download summary CSV</a>`;
       } else if (area === "Partner report") {
         const partners = await api("seller/performance");
         html +=
@@ -140,7 +140,7 @@ function workspace(api) {
               items
                 .map(
                   (p) =>
-                    `<div class="ops-box"><h3>${esc(p.name)}</h3><p>${p.jobs} assignments · ${p.delivered} delivered · ${p.rejected} declined · ${p.returned} returned</p><strong>${moneyIN(p.outstanding)} outstanding · ${moneyIN(p.settled)} settled</strong></div>`,
+                    `<div class="ops-box"><h2>${esc(p.name)}</h2><p>${p.jobs} assignments · ${p.delivered} delivered · ${p.rejected} declined · ${p.returned} returned</p><strong>${moneyIN(p.outstanding)} outstanding · ${moneyIN(p.settled)} settled</strong></div>`,
                 )
                 .join(""),
             12,
@@ -305,6 +305,8 @@ function customerTools(api, user, prefs, history) {
     try {
       if ("allout" in d && (await reviewAction("Sign out on all devices?"))) {
         await api("logout-all", {});
+        if (typeof BroadcastChannel === "function")
+          new BroadcastChannel("mm-session").postMessage("signed-out");
         location.reload();
       }
       if ("emails" in d) {

@@ -1375,3 +1375,166 @@ test("partial preferences, approval mail failure rollback, expired quote note ed
   assert.ok(emptyPdf.toString("latin1").includes("%%EOF"));
 });
 
+test("hidden photo authorization, WebP header validation, Excel formula neutralization, JSON API 404, and backslash redirect guard", async (t) => {
+  const db = new PGlite();
+  const mail = new Map();
+  const origin = "http://localhost:3000";
+  const env = {
+    APP_ORIGIN: origin,
+    GOOGLE_CLIENT_ID: "test",
+    SELLER_GOOGLE_SUB: "seller",
+    AUTH_SECRET: randomUUID(),
+    EMAIL_FROM: "test",
+    RESEND_API_KEY: "stub",
+  };
+  let claims;
+  const app = await build({
+    db,
+    env,
+    google: {
+      verifyIdToken: async () => ({ getPayload: () => claims }),
+    },
+    notify: async () => {},
+    deliver: async (_, email, code) => mail.set(email, code),
+  });
+  await app.listen(0, "127.0.0.1");
+  t.after(async () => {
+    await app.close();
+    await db.close();
+  });
+  const baseUrl = await app.getUrl();
+  const apiUrl = baseUrl + "/api/";
+
+  function client() {
+    const jar = {};
+    const cookie = () =>
+      Object.entries(jar)
+        .map((k) => k.join("="))
+        .join("; ");
+    const save = (r) => {
+      for (const c of r.headers.getSetCookie()) {
+        const [name, val] = c.split(";")[0].split("=");
+        jar[name] = val;
+      }
+    };
+    const json = async (p, body, status = 200) => {
+      const r = await fetch(apiUrl + p, {
+        method: body ? "POST" : "GET",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          cookie: cookie(),
+        },
+        body: body && JSON.stringify(body),
+      });
+      save(r);
+      const data = /application\/(pdf|vnd\.openxmlformats)/.test(
+        r.headers.get("content-type"),
+      )
+        ? Buffer.from(await r.arrayBuffer())
+        : await r.json();
+      assert.equal(r.status, status, p);
+      return data;
+    };
+    const raw = (p) => fetch(baseUrl + p, { headers: { cookie: cookie() } });
+    return { json, raw };
+  }
+
+  const seller = client();
+  const buyer = client();
+  claims = {
+    email: "seller@gmail.com",
+    email_verified: true,
+    sub: "seller",
+    nonce: (await seller.json("session")).nonce,
+  };
+  await seller.json("google", { credential: "valid" });
+
+  await buyer.json("email/start", { email: "buyer2@gmail.com" });
+  await buyer.json("email/verify", {
+    email: "buyer2@gmail.com",
+    code: mail.get("buyer2@gmail.com"),
+  });
+
+  // 1. Fake WebP upload missing "RIFF" header bytes 0-3 is rejected with 400.
+  const fakeWebp =
+    "data:image/webp;base64," +
+    Buffer.from("FAKE0000WEBPextra").toString("base64");
+  await seller.json(
+    "seller/catalog",
+    {
+      name: "Fake photo item",
+      size: "100 g",
+      category: "Ground Spices",
+      description: "Should fail validation",
+      image: fakeWebp,
+    },
+    400,
+  );
+
+  // 2. Hidden uploaded catalog photo returns 404 publicly and for buyers, 200 for seller.
+  const validWebp =
+    "data:image/webp;base64," +
+    require("node:fs")
+      .readFileSync("public/images/cumin480.webp")
+      .toString("base64");
+  const created = await seller.json("seller/catalog", {
+    name: "Secret reserve",
+    size: "250 g",
+    category: "Ground Spices",
+    description: "Private draft product",
+    hidden: true,
+    image: validWebp,
+  });
+  assert.equal((await fetch(baseUrl + "/api/image/" + created.id)).status, 404);
+  assert.equal((await buyer.raw("/api/image/" + created.id)).status, 404);
+  assert.equal((await seller.raw("/api/image/" + created.id)).status, 200);
+
+  // 3. Excel report neutralizes leading formula characters in buyer name.
+  await buyer.json(
+    "orders",
+    {
+      name: "=SUM(1,2)",
+      phone: "9000000001",
+      street: "Unit 1",
+      city: "Silchar",
+      pin: "788001",
+      email: "buyer2@gmail.com",
+      requestId: randomUUID(),
+      items: [{ id: "cumin", qty: 1 }],
+    },
+    201,
+  );
+  const xlsx = await seller.json("seller/reports?format=xlsx");
+  const book = new (require("exceljs").Workbook)();
+  await book.xlsx.load(xlsx);
+  const values = [];
+  for (const sheet of book.worksheets) {
+    sheet.eachRow((row) => row.eachCell((cell) => values.push(cell.value)));
+  }
+  assert.ok(values.includes("'=SUM(1,2)"));
+  assert.ok(!values.includes("=SUM(1,2)"));
+
+  // 4. Unknown /api/* route returns JSON 404.
+  const missingApi = await fetch(baseUrl + "/api/nonexistent");
+  assert.equal(missingApi.status, 404);
+  assert.match(missingApi.headers.get("content-type") || "", /application\/json/);
+  assert.deepEqual(await missingApi.json(), { message: "Not found." });
+
+  // 5. Backslash path does not trigger a 308 redirect to an external host.
+  const u = new URL(baseUrl);
+  const backslashStatus = await new Promise((resolve, reject) => {
+    const req = require("node:http").get(
+      { hostname: u.hostname, port: u.port, path: "/\\evil.com/" },
+      (res) => {
+        res.resume();
+        resolve({ status: res.statusCode, location: res.headers.location });
+      },
+    );
+    req.on("error", reject);
+  });
+  assert.notEqual(backslashStatus.status, 308);
+  assert.ok(!String(backslashStatus.location || "").includes("evil.com"));
+});
+
+

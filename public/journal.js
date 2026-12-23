@@ -13,11 +13,11 @@ function originPage(){
 }
 function contactPage(){
  return `<section class="wrap location">
- <div class="visit"><small>Contact Maharaja</small><h1>Find us in<br><em>Silchar.</em></h1>
+ <div class="visit"><small>Contact Maharaja</small><h2>Find us in<br><em>Silchar.</em></h2>
  <div class="address">${icon('pin')}<div><h3>Star Food Udyog</h3><address>Opposite Goshala, Kathal Road<br>Silchar, Cachar, Assam 788005</address></div></div>
- <div class="pair"><a class="cta" href="${mapsURL}" target="_blank" rel="noopener">Google Maps ↗</a><button class="line" id="copyAddress">Copy address</button></div></div>
+ <div class="pair"><a class="cta" href="${mapsURL}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a><button class="line" id="copyAddress">Copy address</button></div></div>
  <div class="mapFrame">
- <a class="illustration" href="${mapsURL}" aria-label="Search for the Goshala landmark on Google Maps" target="_blank" rel="noopener">
+ <a class="illustration" href="${mapsURL}" aria-label="Search for the Goshala landmark on Google Maps" target="_blank" rel="noopener noreferrer">
  <svg class="landscape" aria-hidden="true" viewBox="0 0 640 410" preserveAspectRatio="xMidYMid slice">
  <defs><pattern id="groves" width="34" height="32" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><circle cx="14" cy="14" r="9" fill="#d6d5b8"/><circle cx="12" cy="12" r="8" fill="#e3e4c9"/></pattern>
  <pattern id="lines" width="12" height="12" patternTransform="rotate(35)" patternUnits="userSpaceOnUse"><path d="M0 0V12" stroke="#e6d7bc" stroke-width="3"/></pattern>

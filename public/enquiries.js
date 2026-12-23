@@ -119,7 +119,7 @@ function mountEnquiries(root, api) {
       for (const enquiry of data.enquiries) {
         const card = document.createElement("article");
         card.className = "enquiry-card";
-        const heading = document.createElement("h3");
+        const heading = document.createElement("h2");
         heading.textContent = enquiry.name;
         const category = document.createElement("small");
         category.textContent =
@@ -204,7 +204,7 @@ function mountDeliveryTeam(root, api) {
         people
           .map(
             (person) => `<article class="shipment-card">
-        <h3>${esc(person.name)}</h3><p>${esc(person.email)} · ${esc(person.business_phone)}</p>
+        <h2>${esc(person.name)}</h2><p>${esc(person.email)} · ${esc(person.business_phone)}</p>
         <p>${person.active ? "Active" : "Access disabled"}</p>
         ${person.active ? `<button class="line" data-disable-partner="${esc(person.id)}">Disable access</button>` : ""}
       </article>`,

@@ -1,7 +1,14 @@
-const { createHash } = require("node:crypto");
+const { createHash, timingSafeEqual } = require("node:crypto");
 
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const normalize = (s) => (typeof s === "string" ? s.trim().toLowerCase() : "");
+
+function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const ba = Buffer.from(a, "utf8"),
+    bb = Buffer.from(b, "utf8");
+  return ba.length === bb.length && timingSafeEqual(ba, bb);
+}
 
 function check(
   ok,
@@ -128,6 +135,7 @@ async function sendCode(env, email, code, purpose) {
 module.exports = {
   hash,
   normalize,
+  safeEqual,
   check,
   emailOf,
   details,

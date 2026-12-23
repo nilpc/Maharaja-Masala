@@ -1,6 +1,6 @@
 const { randomUUID, createHmac } = require("node:crypto");
 const seeds = require("./public/products.json");
-const { likePattern } = require("./validation.cjs");
+const { likePattern, safeEqual } = require("./validation.cjs");
 async function migrate(db) {
   await db.query(
     "CREATE TABLE IF NOT EXISTS shop_migrations(version integer PRIMARY KEY, applied timestamptz DEFAULT now())",
@@ -56,6 +56,8 @@ function operations({
   env,
   db,
   cookieOptions,
+  seller,
+  limit = () => (req, res, next) => next(),
 }) {
   const text = (s, max = 150, min = 0) => {
     check(
@@ -88,9 +90,11 @@ function operations({
   api.get("/catalog", async (req, res) => res.json(await catalog()));
   api.get("/image/:id", async (req, res) => {
     check(db, "Photo unavailable", 404);
-    const p = await one("SELECT mime,photo FROM shop_catalog WHERE id=$1", [
-      req.params.id,
-    ]);
+    const isSeller = Boolean(seller && seller(await who(req)));
+    const p = await one(
+      "SELECT mime,photo FROM shop_catalog WHERE id=$1 AND ($2::boolean OR COALESCE(data->>'hidden','false')='false')",
+      [req.params.id, isSeller],
+    );
     check(p?.photo, "Photo unavailable", 404);
     res
       .type(p.mime)
@@ -100,7 +104,7 @@ function operations({
       })
       .send(Buffer.from(p.photo));
   });
-  api.get("/coverage", async (req, res) => {
+  api.get("/coverage", limit(60), async (req, res) => {
     check(/^[1-9]\d{5}$/.test(req.query.pin), "Enter a six-digit PIN.");
     check(db, "Delivery coverage check is temporarily unavailable.", 503);
     const p = await one("SELECT pins FROM shop_settings WHERE id=1");
@@ -109,7 +113,7 @@ function operations({
   api.get("/preferences", async (req, res) =>
     res.json((await required(req)).preferences),
   );
-  api.post("/preferences", async (req, res) => {
+  api.post("/preferences", limit(30), async (req, res) => {
     const u = await required(req);
     const current = u.preferences || {};
     const addresses =
@@ -142,7 +146,7 @@ function operations({
     ]);
     res.json(p);
   });
-  api.post("/logout-all", async (req, res) => {
+  api.post("/logout-all", limit(30), async (req, res) => {
     await rows("DELETE FROM shop_sessions WHERE customer=$1", [
       (await required(req)).id,
     ]);
@@ -157,7 +161,7 @@ function operations({
       ),
     ),
   );
-  post("/orders/respond", async (req, res) => {
+  post("/orders/respond", limit(30), async (req, res) => {
     const { id, revision, decision, note } = req.body,
       u = await required(req);
     check(
@@ -211,7 +215,7 @@ function operations({
       [id, revision],
     );
     check(
-      x && otp === code(id, x.challenge),
+      x && safeEqual(otp, code(id, x.challenge)),
       "Incorrect or expired handover code. Request a new code if necessary.",
       409,
     );
@@ -289,7 +293,9 @@ function operations({
               ? photo.toString("hex", 0, 8) === "89504e470d0a1a0a"
               : match[1] === "jpeg"
                 ? photo.toString("hex", 0, 3) === "ffd8ff"
-                : photo.toString("ascii", 8, 12) === "WEBP"),
+                : photo.length >= 12 &&
+                  photo.toString("ascii", 0, 4) === "RIFF" &&
+                  photo.toString("ascii", 8, 12) === "WEBP"),
           "Use a valid image under 1 MB.",
         );
       }

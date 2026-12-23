@@ -18,7 +18,7 @@ module.exports = (app, ops, origin, prod, one, db) => {
       key &&
       key.endsWith("/") &&
       !key.startsWith("api/") &&
-      !key.startsWith("/")
+      !/^[/\\]/.test(key)
     )
       return res.redirect(
         308,
@@ -107,13 +107,11 @@ module.exports = (app, ops, origin, prod, one, db) => {
           .replace(
             "<head>",
             '<head><base href="/"><link rel="canonical" href="' +
-              origin +
-              "/" +
-              (route === "missing" ? "" : key) +
+              clean(origin + "/" + (route === "missing" ? "" : key)) +
               '"><meta property="og:title" content="' +
               title +
               '"><meta property="og:image" content="' +
-              image +
+              clean(image) +
               '"><meta property="og:description" content="' +
               desc +
               '"><script type="application/ld+json">' +
