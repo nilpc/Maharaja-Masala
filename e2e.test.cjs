@@ -42,8 +42,21 @@ async function launchChromeCdp() {
     [
       "--headless=new",
       "--no-sandbox",
+      "--disable-setuid-sandbox",
       "--disable-gpu",
       "--disable-dev-shm-usage",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-default-apps",
+      "--disable-extensions",
+      "--disable-sync",
+      "--metrics-recording-only",
+      "--mute-audio",
+      "--password-store=basic",
+      "--use-mock-keychain",
+      "--remote-debugging-address=127.0.0.1",
       "--remote-debugging-port=0",
       "--user-data-dir=" + userDataDir,
       "about:blank",
@@ -51,27 +64,72 @@ async function launchChromeCdp() {
     { stdio: ["ignore", "pipe", "pipe"] },
   );
 
+  const activePortFile = path.join(userDataDir, "DevToolsActivePort");
+  const cleanupProfile = () => {
+    try {
+      fs.rmSync(userDataDir, {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 100,
+      });
+    } catch {}
+  };
+
   const wsUrl = await new Promise((resolve, reject) => {
     let stderr = "";
+    let settled = false;
+    const settle = (fn, val, cleanup = false) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearInterval(poll);
+      if (cleanup) {
+        if (proc.exitCode === null) {
+          try {
+            proc.kill("SIGKILL");
+          } catch {}
+        }
+        cleanupProfile();
+      }
+      fn(val);
+    };
     const timer = setTimeout(() => {
-      proc.kill("SIGKILL");
-      reject(new Error("Timed out waiting for Chrome DevTools:\n" + stderr));
-    }, 10000);
-    proc.on("error", (err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
+      settle(
+        reject,
+        new Error("Timed out waiting for Chrome DevTools:\n" + stderr),
+        true,
+      );
+    }, 45000);
+    const poll = setInterval(() => {
+      try {
+        if (!fs.existsSync(activePortFile)) return;
+        const lines = fs
+          .readFileSync(activePortFile, "utf8")
+          .trim()
+          .split(/\r?\n/);
+        if (
+          lines.length >= 2 &&
+          /^\d+$/.test(lines[0]) &&
+          lines[1].startsWith("/")
+        ) {
+          settle(resolve, "ws://127.0.0.1:" + lines[0] + lines[1]);
+        }
+      } catch {}
+    }, 100);
+    poll.unref?.();
+    proc.on("error", (err) => settle(reject, err, true));
     proc.on("exit", (code) => {
-      clearTimeout(timer);
-      reject(new Error("Chrome exited early (" + code + "):\n" + stderr));
+      settle(
+        reject,
+        new Error("Chrome exited early (" + code + "):\n" + stderr),
+        true,
+      );
     });
     proc.stderr.on("data", (chunk) => {
       stderr += chunk;
       const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-      if (match) {
-        clearTimeout(timer);
-        resolve(match[1]);
-      }
+      if (match) settle(resolve, match[1]);
     });
   });
 
@@ -167,6 +225,19 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
   const port = await freePort();
   const origin = "http://127.0.0.1:" + port;
   const db = new PGlite();
+  let app;
+  let cdp;
+  t.after(async () => {
+    try {
+      if (cdp) await cdp.close();
+    } finally {
+      try {
+        if (app) await app.close();
+      } finally {
+        await db.close();
+      }
+    }
+  });
   const mail = new Map();
   let claims;
   const env = {
@@ -184,7 +255,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
       return { getPayload: () => claims };
     },
   };
-  const app = await build({
+  app = await build({
     db,
     env,
     google,
@@ -192,7 +263,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     notify: async () => {},
   });
   await app.listen(port, "127.0.0.1");
-  const cdp = await launchChromeCdp();
+  cdp = await launchChromeCdp();
 
   const errors = [];
   const badResponses = [];
@@ -288,7 +359,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
       return res.result?.value;
     }
 
-    async function waitFor(condExpr, timeout = 10000) {
+    async function waitFor(condExpr, timeout = 15000) {
       const deadline = Date.now() + timeout;
       while (Date.now() < deadline) {
         if (await evaluate("Boolean(" + condExpr + ")")) return;
@@ -297,7 +368,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
       throw new Error("Timed out waiting for: " + condExpr);
     }
 
-    function waitForResponse(match, timeout = 10000) {
+    function waitForResponse(match, timeout = 15000) {
       return new Promise((resolve, reject) => {
         const entry = {
           match,
@@ -312,7 +383,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
       });
     }
 
-    async function goto(url, timeout = 10000) {
+    async function goto(url, timeout = 15000) {
       const loaded = new Promise((resolve, reject) => {
         const entry = {
           resolve,
@@ -436,15 +507,6 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
   const buyer = await newRolePage();
   const seller = await newRolePage();
   const partner = await newRolePage();
-
-  t.after(async () => {
-    try {
-      await cdp.close();
-    } finally {
-      await app.close();
-      await db.close();
-    }
-  });
 
   const today = todayInIndia();
   const tomorrow = addDays(today, 1);
