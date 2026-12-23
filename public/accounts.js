@@ -198,14 +198,16 @@ function installAccounts() {
   }
   const logout = () =>
     `<div class="identityLine"><b>${esc(user.email)}</b><button type="button" data-auth="logout" class="line">Sign out</button></div>`;
-  pages.cart = () =>
-    page(
+  pages.cart = () => {
+    const items = lines();
+    return page(
       "Wholesale enquiry",
       "Review your request",
-      lines()
-        ? `<div class="split checkout"><div>${lines()}<p>Cash on delivery only. We confirm availability and delivery dates with your quote. You can accept the quote in your account.</p><a href="#products" class="line">Continue shopping</a></div>${user ? `<form id="place" class="identity"><h3>Delivery details</h3>${logout()}${fields()}<p>We’ll save these details with your request and use them to fill in your next order.</p><button class="cta">Request a quote →</button>${err}</form>` : loginBox(true)}</div>`
+      items
+        ? `<div class="split checkout"><div>${items}<p>Cash on delivery only. We confirm availability and delivery dates with your quote. You can accept the quote in your account.</p><a href="#products" class="line">Continue shopping</a></div>${user ? `<form id="place" class="identity"><h3>Delivery details</h3>${logout()}${fields()}<p>We’ll save these details with your request and use them to fill in your next order.</p><button class="cta">Request a quote →</button>${err}</form>` : loginBox(true)}</div>`
         : empty("Your bag is empty.") + cta("products", "Find spices"),
     );
+  };
   pages.account = () =>
     !user
       ? page("My account", "Welcome back", loginBox(false))
@@ -234,13 +236,9 @@ function installAccounts() {
           "<p>Sign in with the store owner’s Google account to manage orders.</p>" +
             cta("account", "Go to account"),
         )
-      : (session.enabled
-          ? '<div id="sellerViews" class="wrap" role="group" aria-label="Seller dashboard views"><button class="line" data-seller-view="orders" aria-pressed="true">Orders</button><button class="line" data-seller-view="enquiries" aria-pressed="false">Enquiries</button><a class="line" href="#delivery-team">Delivery partners</a></div>'
-          : "") +
+      : '<div id="sellerViews" class="wrap" role="group" aria-label="Seller dashboard views"><button class="line" data-seller-view="orders" aria-pressed="true">Orders</button><button class="line" data-seller-view="enquiries" aria-pressed="false">Enquiries</button><a class="line" href="#delivery-team">Delivery partners</a></div>' +
         '<section id="sellerPanel" class="wrap">Loading orders...</section>' +
-        (session.enabled
-          ? '<section id="sellerEnquiries" class="wrap" hidden><div class="row"><h1>Enquiries</h1><button class="line" data-enquiry-refresh>Refresh enquiries</button></div><p role="status"></p><div class="enquiry-pagination"></div><div class="enquiry-list"></div><div class="enquiry-pagination"></div></section>'
-          : "");
+        '<section id="sellerEnquiries" class="wrap" hidden><div class="row"><h1>Enquiries</h1><button class="line" data-enquiry-refresh>Refresh enquiries</button></div><p role="status"></p><div class="enquiry-pagination"></div><div class="enquiry-list"></div><div class="enquiry-pagination"></div></section>';
 
   pages.deliveries = () =>
     user?.deliveryPartner
@@ -429,12 +427,6 @@ function installAccounts() {
           render();
           toast("Delivery details saved");
         } else {
-          if (
-            products.some(
-              (p) => state.cart[p.id] && available(p) === "Unavailable",
-            )
-          )
-            throw Error("Remove unavailable items first.");
           const payload = {
             ...d,
             email: user.email,
@@ -578,7 +570,7 @@ function installAccounts() {
       if ($("#deliveryTeam")) mountDeliveryTeam($("#deliveryTeam"), api);
       restoreSeller();
       if ($("#sellerPanel") && adminView() === "orders")
-        mountSeller($("#sellerPanel"), session.enabled ? api : null, statuses);
+        mountSeller($("#sellerPanel"), api, statuses);
       if ($("#history") && !$("#history").hidden) {
         history();
         watchOrders($("#history"), () => history(true), api, "customer");

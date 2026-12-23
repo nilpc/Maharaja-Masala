@@ -94,6 +94,7 @@ module.exports = (app, ops, origin, prod, one) => {
         ? { description: p.description, brand: "Maharaja Masala" }
         : { legalName: "Star Food Udyog" }),
     };
+    if (Object.hasOwn(privateRoutes, key)) res.set("Cache-Control", "no-store");
     res
       .status(route === "missing" ? 404 : 200)
       .type("html")

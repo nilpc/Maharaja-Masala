@@ -44,6 +44,16 @@ test("guest history, verified Google linking, ownership, seller updates and retr
     await db.close();
   });
   const url = (await app.getUrl()) + "/api/";
+  await t.test("session responses protect cookies and prevent caching", async () => {
+    const response = await fetch(url + "session");
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const nonce = response.headers.get("set-cookie");
+    assert.match(nonce, /HttpOnly/i);
+    assert.match(nonce, /SameSite=Lax/i);
+    assert.match(nonce, /Path=\/api;/i);
+    await response.json();
+  });
   function browser() {
     let jar = {};
     return async (path, body, status = 200, site = origin) => {
@@ -953,6 +963,13 @@ SELECT gen_random_uuid(),customer,gen_random_uuid(),contact,'[{"name":"Paginatio
         assert.equal(routes.id(key), id);
         const response = await fetch(publicUrl + key);
         assert.equal(response.status, 200, key);
+        assert.equal(response.headers.has("x-powered-by"), false);
+        assert.match(
+          response.headers.get("content-security-policy"),
+          /form-action 'self';/,
+        );
+        if (Object.hasOwn(routes.privateRoutes, key))
+          assert.equal(response.headers.get("cache-control"), "no-store", key);
         assert.ok(
           (await response.text()).includes('data-start="' + id + '"'),
           key,

@@ -173,6 +173,7 @@ async function build({
     logger: false,
     bodyParser: false,
   });
+  app.getHttpAdapter().getInstance().disable("x-powered-by");
   if (env.TRUST_PROXY_HOPS) {
     const hops = Number(env.TRUST_PROXY_HOPS);
     if (!Number.isInteger(hops) || hops < 0)
@@ -186,7 +187,7 @@ async function build({
       "Referrer-Policy": "strict-origin-when-cross-origin",
       "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
       "Content-Security-Policy":
-        "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data: https://*.googleusercontent.com; script-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com",
+        "default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data: https://*.googleusercontent.com; script-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com",
     });
     if (prod) res.set("Strict-Transport-Security", "max-age=31536000");
     next();
@@ -213,7 +214,6 @@ async function build({
       next();
     },
     express.json({ limit: "32kb" }),
-    require("cookie-parser")(),
   );
   const limit = (n) =>
     rateLimit({

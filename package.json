@@ -27,8 +27,7 @@
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3",
-    "prettier": "^3.10.3"
+    "@electric-sql/pglite": "^0.6.3"
   },
   "overrides": {
     "exceljs": {

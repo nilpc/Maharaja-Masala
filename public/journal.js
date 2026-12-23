@@ -9,10 +9,7 @@ function originPage(){
  <div>${heading("Star Food Udyog","Every kitchen has<br>its own <em>measure.</em>")}
  <p>A pinch of turmeric in the dal. A whole chilli in the tadka. A little roasted jeera stirred into cool yoghurt. The measures change from family to family.</p>
  <p>On Kathal Road in Silchar, Star Food Udyog packs the Maharaja spices that go into those everyday dishes. Our range brings together whole seeds, ground spices and dried chillies, from 100 g packets for the kitchen shelf to 10 kg bags for busy restaurants.</p>
- <a class="line" href="#contact">Find us in Silchar ↗</a></div></section>
- <section class="notes"><div class="wrap section center">${heading('The collection','Three ways to season')}
- <div class="grid">${[['Ground spices','A spoonful of colour for dals and curries.'],['Whole spices','Toast in ghee to release their aroma.'],['Dry chillies','Temper whole or crush for a little heat.']].map(([t,p],i)=>`<a href="#category-${i}"><span class="circle c${i}"></span><h3>${t} →</h3><p>${p}</p></a>`).join('')}</div></div></section>
- ${banner('kitchen','In the kitchen','The finishing <em>touch.</em>','See how cumin and a whole dried chilli transform a simple bowl of dal.','recipe-0','Cook dal tadka')}`
+ <a class="line" href="#contact">Find us in Silchar ↗</a></div></section>`
 }
 function contactPage(){
  const phone=state.info.phone
@@ -44,7 +41,7 @@ function contactPage(){
  ['box','Wholesale pricing','Choose your spices and pack quantities for a mixed quote.','bulk','Start a quote'],
  ['doc','Existing enquiries','Check the status of a request or review a price estimate.','account','Track a quote'],
  phone?['user','Talk to our team','Ask about pack sizes, availability or delivery.','https://wa.me/'+phone,'Open WhatsApp']:['pin','Delivery & coverage',state.info.area||'Share your city and PIN code with your quote to confirm delivery.','faq','Delivery FAQs']
- ].map(([k,t,p,url,label])=>`<div>${icon(k)}<h3>${t}</h3><p>${esc(p)}</p><a href="${url.startsWith('https:')?url:'#'+url}">${label} →</a></div>`).join('')}</div></section>${faq()}`
+ ].map(([k,t,p,url,label])=>`<div>${icon(k)}<h3>${t}</h3><p>${esc(p)}</p><a href="${url.startsWith('https:')?url:'#'+url}">${label} →</a></div>`).join('')}</div></section>`
 }
 document.addEventListener('click',async e=>{
  if(e.target.closest('[data-scroll]'))document.getElementById('origins').scrollIntoView({behavior:calm.matches?'instant':'smooth'})
