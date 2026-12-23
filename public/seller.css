@@ -581,3 +581,105 @@
   color: #315a40;
   font-weight: 600;
 }
+
+.shipment-card {
+  margin: 18px 0;
+  padding: 20px;
+  border: 1px solid #e7dece;
+  border-radius: 14px;
+  background: #fffdf8;
+}
+.shipment-card h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+}
+.shipment-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+.shipment-current {
+  border-radius: 18px;
+  padding: 5px 11px;
+  background: #f3e8d6;
+  color: #60191e;
+}
+.shipment-meta {
+  display: flex;
+  gap: 16px 28px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.shipment-meta dt {
+  font-size: 12px;
+  color: #705f54;
+}
+.shipment-meta dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.shipment-events {
+  list-style: none;
+  border-left: 1px solid #dec6a9;
+  margin: 16px 4px;
+  padding: 0 0 0 16px;
+}
+.shipment-events li {
+  position: relative;
+  padding-bottom: 12px;
+}
+.shipment-events li::before {
+  content: "";
+  position: absolute;
+  left: -21px;
+  top: 8px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #94484a;
+}
+.shipment-events time {
+  display: block;
+  color: #705f54;
+  font-size: 12px;
+}
+.shipment-events p {
+  margin: 0;
+}
+.shipment-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.shipment-controls label {
+  margin: 0 !important;
+}
+
+.delivery-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+#sellerPanel .stock-check {
+  display: flex;
+  align-items: center;
+}
+#sellerPanel .stock-check input {
+  width: auto;
+  min-height: auto;
+}
+#sellerPanel .shipment-controls {
+  margin-block: 12px;
+}
+#sellerPanel .shipment-controls label {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.shipment-error:empty {
+  display: none;
+}

@@ -48,3 +48,21 @@ CREATE TABLE IF NOT EXISTS shop_enquiries (
  created timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS shop_enquiries_recent ON shop_enquiries(created DESC,id DESC);
+
+CREATE SEQUENCE IF NOT EXISTS shop_tracking_number START WITH 670431820536;
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS mock_shipment jsonb;
+CREATE UNIQUE INDEX IF NOT EXISTS shop_mock_tracking_number ON shop_orders ((mock_shipment->>'number')) WHERE mock_shipment IS NOT NULL;
+
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS manual_workflow boolean NOT NULL DEFAULT false;
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS quote_window jsonb;
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS manual_shipment jsonb;
+ALTER TABLE shop_updates ADD COLUMN IF NOT EXISTS delivery_details jsonb;
+
+CREATE TABLE IF NOT EXISTS shop_delivery_partners (
+ customer_id uuid PRIMARY KEY REFERENCES shop_customers(id),
+ name text NOT NULL,
+ business_phone text NOT NULL,
+ active boolean NOT NULL DEFAULT true
+);
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS delivery_partner uuid REFERENCES shop_delivery_partners(customer_id);
+CREATE INDEX IF NOT EXISTS shop_partner_orders ON shop_orders(delivery_partner,updated DESC) WHERE delivery_partner IS NOT NULL;

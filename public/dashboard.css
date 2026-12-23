@@ -1,0 +1,587 @@
+.dashboard :is([hidden]),
+.dashboard > header,
+.dashboard > .notice,
+.dashboard > footer,
+.dashboard main .page > .back,
+.dashboard main .page > small,
+.dashboard .identityLine [data-auth],
+.dashboard #sellerPanel .os-top [data-auth],
+.dashboard .work-item > summary::after {
+  display: none !important;
+}
+.dashboard main {
+  min-height: 100vh;
+  padding-bottom: 60px;
+}
+.dashboard .work-bar {
+  background: #fffdf7;
+  border-bottom: 1px solid #dfd7c9;
+}
+.work-bar .wrap,
+.account-nav,
+.job-filters {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+.work-bar .wrap {
+  min-height: 72px;
+  font-size: 15px;
+}
+.work-bar img {
+  display: block;
+  width: 116px;
+}
+.work-bar strong {
+  margin-right: auto;
+  border-left: 1px solid #d6c4ae;
+  padding-left: 20px;
+}
+.work-bar a,
+.work-bar button,
+.account-nav a,
+.work-menu {
+  font: inherit;
+  color: #6c191c;
+  text-decoration: none;
+  font-weight: 600;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.work-bar a:hover,
+.work-bar button:hover,
+.account-nav a:hover {
+  text-decoration: underline;
+}
+.dashboard main .page {
+  padding-block: 32px;
+  max-width: 1090px;
+}
+.dashboard main .page > h2 {
+  font-size: clamp(32px, 4vw, 50px);
+  margin: 0 0 8px;
+  line-height: 1.1;
+}
+.dashboard .identityLine {
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  color: #705f51;
+}
+.dashboard .account-nav {
+  border-bottom: 1px solid #dacdbf;
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+  gap: 2px 24px;
+}
+.account-nav a {
+  color: #5b5147;
+  border-bottom: 3px solid transparent;
+  font-size: 15px;
+}
+.account-nav a[aria-current] {
+  color: #831a20;
+  border-color: currentColor;
+}
+.dashboard .work-menu {
+  display: none;
+}
+.dashboard #sellerPanel {
+  padding-top: 22px;
+}
+.dashboard .work-item {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid #ded3c4;
+  background: transparent;
+  border-radius: 0;
+}
+.dashboard .work-item:first-of-type {
+  border-top: 1px solid #ded3c4;
+}
+.dashboard .work-item > summary {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.65fr) minmax(0, 1fr) minmax(100px, 0.55fr)
+    22px;
+  gap: 18px;
+  align-items: center;
+  padding: 17px 12px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  list-style: none;
+  color: #32241d;
+}
+.work-item > summary::-webkit-details-marker {
+  display: none;
+}
+.work-item > summary > strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.work-item > summary svg {
+  width: 19px;
+  color: #821920;
+}
+.work-item[open] > summary svg {
+  transform: rotate(180deg);
+}
+.work-title {
+  display: grid;
+  gap: 4px;
+}
+.work-title b {
+  font-size: 17px;
+}
+.work-title span {
+  color: #736051;
+  font-size: 14px;
+}
+.work-status {
+  color: #811e23;
+  font-weight: 600;
+}
+.work-item[open] > summary,
+.work-item > summary:hover {
+  background: #f1e8d9;
+}
+.dashboard .work-item .record {
+  margin: 0 0 14px;
+  border-radius: 0;
+  background: #fffdf8;
+  padding: 20px;
+}
+.dashboard .page-strip {
+  justify-content: space-between;
+  margin: 16px 0;
+  gap: 8px;
+}
+.dashboard .historyTitle {
+  margin: 28px 0 8px;
+}
+.dashboard .historyTitle h3 {
+  margin: 0 auto 0 0;
+}
+.dashboard #buyerTools > .ops-fields {
+  grid-template-columns: minmax(240px, 1fr) repeat(3, auto);
+  align-items: end;
+  gap: 20px;
+}
+.dashboard #buyerTools > .ops-fields button {
+  min-height: 44px;
+}
+.dashboard .job-filters {
+  margin: 16px 0;
+  align-items: end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.job-filters label {
+  display: grid;
+  gap: 7px;
+  flex: 1 1 145px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.job-filters label:first-child {
+  flex-basis: 205px;
+}
+.job-filters :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  height: 46px;
+  border: 1px solid #cabbab;
+  background: #fffdf9;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  padding: 0 10px;
+  border-radius: 8px;
+}
+.job-filters .line,
+.job-filters .cta {
+  min-height: 46px;
+  display: inline-flex;
+  align-items: center;
+}
+.dashboard :is(button, summary, a, input, select):focus-visible {
+  outline: 2px solid #9c352c;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .work-item > summary svg {
+    transition: transform 0.2s;
+  }
+  .work-item[open] > .record {
+    animation: work-in 0.2s ease-out;
+  }
+  @keyframes work-in {
+    from {
+      opacity: 0.35;
+      transform: translateY(-4px);
+    }
+  }
+}
+@media (max-width: 900px) {
+  .dashboard .work-menu {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px solid #d7c9b8;
+    margin: 8px auto;
+    text-align: left;
+  }
+  .work-menu:after {
+    content: "+";
+    font-size: 22px;
+  }
+  .work-menu[aria-expanded="true"]:after {
+    content: "−";
+  }
+  .dashboard .work-menu[aria-expanded="false"] + #sellerViews {
+    display: none;
+  }
+  .dashboard .work-menu[aria-expanded="true"] + #sellerViews {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 16px;
+    margin: 10px auto;
+  }
+  .dashboard #sellerViews :is(a, button) {
+    text-align: left;
+    min-height: 44px;
+    font-size: 15px;
+    white-space: normal;
+  }
+  .dashboard #buyerTools > .ops-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+  }
+  .dashboard #buyerTools > .ops-fields label {
+    width: 100%;
+  }
+  .dashboard .page-strip {
+    flex-direction: column;
+    justify-content: center;
+  }
+  .dashboard .page-strip [role="navigation"] > div {
+    display: none;
+  }
+  .dashboard .page-strip [role="navigation"] > strong {
+    display: block;
+  }
+}
+@media (max-width: 640px) {
+  .work-bar .wrap {
+    gap: 12px;
+    min-height: 62px;
+    font-size: 13px;
+  }
+  .work-bar img {
+    width: 82px;
+  }
+  .work-bar strong {
+    padding-left: 8px;
+    line-height: 1.2;
+  }
+  .dashboard .account-nav {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0 12px;
+  }
+  .dashboard .work-item > summary {
+    grid-template-columns: minmax(0, 1fr) auto 18px;
+    gap: 8px;
+    padding: 15px 4px;
+    font-size: 14px;
+  }
+  .work-title {
+    grid-column: 1/3;
+  }
+  .work-title span {
+    font-size: 13px;
+  }
+  .work-item > summary svg {
+    grid-column: 3;
+    grid-row: 1/3;
+  }
+  .dashboard .work-item .record {
+    padding: 12px;
+  }
+  .dashboard .job-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .job-filters label:first-child {
+    grid-column: 1/-1;
+  }
+  .job-filters .cta {
+    padding: 10px;
+    justify-content: center;
+    font-size: 14px;
+  }
+  .job-filters .line {
+    justify-self: center;
+  }
+  .dashboard .historyTitle {
+    flex-wrap: wrap;
+  }
+  .dashboard .historyTitle h3 {
+    width: 100%;
+  }
+  .dashboard .page-strip {
+    gap: 2px;
+  }
+  .dashboard .page-strip a,
+  .dashboard .page-strip [role="navigation"] span {
+    min-height: 44px;
+  }
+}
+
+.work-bar .wrap > a,
+.work-bar .wrap > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.dashboard .identityLine > a {
+  margin-left: auto;
+}
+@media (max-width: 420px) {
+  .work-bar .wrap {
+    gap: 9px;
+  }
+  .work-bar img {
+    width: 72px;
+  }
+  .work-bar strong {
+    font-size: 13px;
+    max-width: 78px;
+    overflow-wrap: normal;
+  }
+  .work-bar button {
+    padding-inline: 0;
+  }
+  .dashboard .identityLine {
+    flex-wrap: wrap;
+  }
+  .dashboard .identityLine b {
+    max-width: 100%;
+  }
+  .dashboard .job-filters input {
+    padding-inline: 3px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 355px) {
+  .work-bar .wrap {
+    gap: 6px;
+  }
+  .work-bar img {
+    width: 63px;
+  }
+  .work-bar strong {
+    font-size: 12px;
+    padding-left: 5px;
+  }
+  .job-filters label:nth-child(2),
+  .job-filters label:nth-child(3) {
+    grid-column: 1/-1;
+  }
+}
+
+@media (min-width: 901px) {
+  .dashboard main[data-view="admin"] {
+    display: grid;
+    grid-template-columns: clamp(176px, 17vw, 236px) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+    gap: 0 clamp(18px, 3vw, 58px);
+    padding: 0 3vw 64px;
+  }
+  .dashboard main[data-view="admin"] > .work-bar {
+    grid-column: 1/-1;
+    margin: 0 -3vw;
+  }
+  .dashboard main[data-view="admin"] > .work-bar > .wrap {
+    width: 94%;
+    max-width: none;
+  }
+  .dashboard main[data-view="admin"] > .wrap {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    margin: 0;
+    grid-column: 2;
+  }
+  .dashboard main[data-view="admin"] > #sellerViews {
+    grid-row: 2/4;
+    grid-column: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    position: sticky;
+    top: 12px;
+    gap: 4px;
+    border-right: 1px solid #ddd2c4;
+    padding: 24px 16px 20px 0;
+    max-height: calc(100dvh - 25px);
+    overflow: auto;
+  }
+  .dashboard #sellerViews :is(button, a) {
+    border: 0;
+    border-radius: 7px;
+    padding: 12px 14px;
+    font-size: 15px;
+    font-weight: 500;
+    min-height: 45px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: left;
+    white-space: normal;
+  }
+  .dashboard #sellerViews :is(a, button):hover {
+    background: #f0e8dc;
+  }
+  .dashboard #sellerViews button[aria-pressed="true"] {
+    background: #751e21;
+    color: white;
+    font-weight: 600;
+  }
+  .dashboard main[data-view="admin"] > .ops-alerts {
+    grid-row: 2;
+  }
+  .dashboard
+    main[data-view="admin"]
+    > :is(.ops-panel, #sellerPanel, #sellerEnquiries) {
+    grid-row: 3;
+  }
+  .dashboard #sellerPanel .os-controls {
+    flex-wrap: wrap;
+  }
+  .dashboard #sellerPanel .os-row {
+    padding-inline: 12px;
+  }
+  .dashboard #sellerPanel .os-metrics button {
+    min-width: 0;
+    white-space: normal;
+  }
+}
+@media (min-width: 901px) and (max-width: 1170px) {
+  .dashboard .os-detail {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .dashboard .os-detail > * {
+    flex: auto;
+    width: 100%;
+    min-width: 0;
+  }
+  .dashboard .sales-summary {
+    grid-template-columns: 1fr;
+  }
+  .dashboard #sellerPanel .os-controls input {
+    flex: 1 0 100%;
+  }
+}
+.review-action {
+  width: min(440px, 92vw);
+  padding: 26px;
+  border: 1px solid #dbcdbd;
+  border-radius: 18px;
+  background: #fffcf5;
+  color: #32241d;
+  max-height: 90dvh;
+  margin: auto;
+  box-shadow: 0 20px 60px #2e181329;
+}
+.review-action::backdrop {
+  background: #1f100d88;
+}
+.review-action h2 {
+  font:
+    600 32px/1.1 CG,
+    serif;
+  letter-spacing: -0.02em;
+  margin: 0 0 16px;
+}
+.review-action form {
+  display: block;
+  margin: 0;
+}
+.review-action p {
+  font-size: 16px;
+  line-height: 1.5;
+}
+.review-action textarea {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  background: white;
+  border: 1px solid #ccbbaa;
+  border-radius: 8px;
+}
+.review-action form > div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 20px;
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+.list-wait {
+  padding: 22px 0;
+  color: #644c3b;
+}
+.list-wait span {
+  display: block;
+  height: 48px;
+  border-radius: 8px;
+  margin-top: 12px;
+  background: linear-gradient(100deg, #efe9df 20%, #faf6ee 50%, #efe9df 80%);
+  background-size: 200% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .list-wait span {
+    animation: shine 1.6s infinite linear;
+  }
+  @keyframes shine {
+    to {
+      background-position: -200% 0;
+    }
+  }
+}
+.order-log {
+  margin: 16px 0;
+}
+.order-log .shipment-events li:first-child {
+  color: #741d21;
+}
+.dashboard .partner-jobs .work-item[open] summary {
+  scroll-margin-top: 10px;
+}
+@media (max-width: 680px) {
+  .dashboard .partner-jobs .shipment-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .dashboard .partner-jobs .shipment-controls :is(input, select, button) {
+    min-height: 46px;
+    width: 100%;
+    font-size: 16px;
+    white-space: normal;
+  }
+  .dashboard .partner-jobs .shipment-card {
+    padding: 14px;
+  }
+  .dashboard .partner-jobs .shipment-heading {
+    flex-wrap: wrap;
+  }
+}

@@ -62,10 +62,17 @@ test("guest history, verified Google linking, ownership, seller updates and retr
         let [name, val] = c.split(";")[0].split("=");
         jar[name] = val;
       }
-      let data = r.headers.get("content-type").includes("application/pdf")
+      let data = /application\/(pdf|vnd\.openxmlformats)/.test(
+        r.headers.get("content-type"),
+      )
         ? Buffer.from(await r.arrayBuffer())
         : await r.json();
       assert.equal(r.status, status, path);
+      if (r.headers.has("X-Total-Count"))
+        Object.defineProperties(data, {
+          total: { value: Number(r.headers.get("X-Total-Count")) },
+          offset: { value: Number(r.headers.get("X-Page-Offset")) },
+        });
       return data;
     };
   }
@@ -92,7 +99,7 @@ test("guest history, verified Google linking, ownership, seller updates and retr
     {
       ...enquiry,
       requestId: randomUUID(),
-      source: "Distributor",
+      source: "Contact",
       category: "Distribution",
     },
     201,
@@ -119,6 +126,9 @@ test("guest history, verified Google linking, ownership, seller updates and retr
   await guest("orders", { ...order, items: [{ id: "bogus", qty: 1 }] }, 400);
   await guest("orders", { ...order, items: [{ id: "cumin", qty: 0 }] }, 400);
   const { id } = await guest("orders", order, 201);
+  await db.query("UPDATE shop_orders SET manual_workflow=false WHERE id=$1", [
+    id,
+  ]);
   assert.equal((await guest("orders", order)).id, id);
   await guest("orders", { ...order, city: "Changed" }, 409);
   assert.equal((await guest("orders")).length, 1);
@@ -271,9 +281,847 @@ test("guest history, verified Google linking, ownership, seller updates and retr
   }
   assert.ok(sent.every((m) => m.to === email));
   assert.equal(new Set(sent.map((m) => m.key)).size, sent.length);
+  const shipmentOrder = await back(
+    "orders",
+    { ...order, requestId: randomUUID() },
+    201,
+  );
+  const idToShip = shipmentOrder.id;
+  const readShipmentOrder = async () =>
+    (await back("orders")).find((o) => o.id === idToShip);
+  const dates = { from: "2099-01-15", to: "2099-01-16" };
+  await seller(
+    "seller/orders",
+    { ...update, id: idToShip, status: "Confirmed", tracking: "", revision: 0 },
+    400,
+  );
+  await seller("seller/orders", {
+    ...update,
+    id: idToShip,
+    status: "Priced",
+    tracking: "",
+    revision: 0,
+    ...dates,
+    stockChecked: true,
+    quote: {
+      units: [210],
+      freight: 80,
+      tax: 0,
+      discount: 0,
+      terms: "On delivery",
+      expiry: dates.from,
+    },
+  });
+  await seller(
+    "seller/manual-delivery",
+    { id: idToShip, revision: 1, action: "assign" },
+    409,
+  );
+  await other("orders/accept", { id: idToShip, revision: 1 }, 409);
+  await back("orders/accept", { id: idToShip, revision: 0 }, 409);
+  await back("orders/accept", { id: idToShip, revision: 1 });
+  assert.equal((await readShipmentOrder()).status, "Confirmed");
+  await back("orders/accept", { id: idToShip, revision: 2 }, 409);
+  await back(
+    "seller/manual-delivery",
+    { id: idToShip, revision: 2, action: "dispatch" },
+    403,
+  );
+  async function googleLogin(email, sub) {
+    const client = browser();
+    claims = {
+      email,
+      sub,
+      email_verified: true,
+      nonce: (await client("session")).nonce,
+    };
+    await client("google", { credential: "valid" });
+    return client;
+  }
+  const driverEmail = "driver@gmail.com";
+  const driver = await googleLogin(driverEmail, "driver");
+  const rival = await googleLogin("second-driver@gmail.com", "driver-two");
+  await driver("partner/deliveries", null, 403);
+  await back("partner/deliveries", null, 403);
+  await seller(
+    "seller/delivery-partners",
+    {
+      email: "never-signed-in@gmail.com",
+      name: "Example Transport",
+      businessPhone: "+916000000000",
+    },
+    409,
+  );
+  const { id: partnerAccount } = await seller("seller/delivery-partners", {
+    email: driverEmail,
+    name: "Example Transport",
+    businessPhone: "+916000000000",
+  });
+  await seller("seller/delivery-partners", {
+    email: "second-driver@gmail.com",
+    name: "Alternate Transport",
+    businessPhone: "+916000000001",
+  });
+  assert.equal((await driver("session")).user.deliveryPartner, true);
+  assert.equal((await driver("session")).user.seller, false);
+  await driver("seller/orders", null, 403);
+  await driver("seller/enquiries", null, 403);
+  await driver("seller/delivery-partners", null, 403);
+  await driver("orders/" + idToShip + "/invoice", null, 404);
+  const emailed = browser();
+  await emailed("email/start", { email: driverEmail });
+  await emailed("email/verify", {
+    email: driverEmail,
+    code: mail.get(driverEmail),
+  });
+  await emailed("partner/deliveries", null, 403);
+  let revision = 2;
+  const info = {
+    partnerAccount,
+    reference: "TX580731",
+    url: "https://example.com/track/TX580731",
+  };
+  await seller(
+    "seller/manual-delivery",
+    {
+      id: idToShip,
+      revision,
+      action: "assign",
+      ...info,
+      url: "javascript:alert(1)",
+    },
+    400,
+  );
+  const sequence = [
+    ["assign", "Assigned", "Confirmed"],
+    ["accept", "Accepted", "Confirmed"],
+    ["dispatch", "Dispatched", "Dispatched"],
+    ["out", "Out for delivery", "Dispatched"],
+    ["fail", "Delivery attempt failed", "Dispatched"],
+    ["retry", "Retry scheduled", "Dispatched"],
+    ["retryOut", "Out for delivery", "Dispatched"],
+    ["deliver", "Delivered", "Delivered"],
+  ];
+  for (const [action, stage, status] of sequence) {
+    let otp;
+    if (action === "deliver") {
+      await driver("orders/" + idToShip + "/handover", null, 409);
+      await driver(
+        "partner/deliveries",
+        {
+          id: idToShip,
+          revision,
+          action,
+          early: "Customer requested",
+          otp: "000000",
+          cash: 500,
+          recipient: "Demo Buyer",
+        },
+        409,
+      );
+      otp = (await back("orders/" + idToShip + "/handover")).code;
+      assert.match(sent.at(-1).text, new RegExp(otp));
+    }
+    const next = await (action === "assign" ? seller : driver)(
+      action === "assign" ? "seller/manual-delivery" : "partner/deliveries",
+      {
+        id: idToShip,
+        revision,
+        action,
+        ...info,
+        cash: 500,
+        recipient: "Demo Buyer",
+        otp,
+        early: "Customer requested early handover",
+        ...dates,
+        reason: action === "fail" ? "Recipient unavailable" : undefined,
+      },
+    );
+    if (action === "assign") {
+      const [assigned] = await driver("partner/deliveries");
+      assert.equal(assigned.id, idToShip);
+      assert.equal(assigned.contact, null);
+      assert.equal(assigned.cod_amount, 500);
+      assert.equal(assigned.price, undefined);
+      assert.deepEqual(await rival("partner/deliveries"), []);
+      await rival(
+        "partner/deliveries",
+        { id: idToShip, revision: next.revision, action: "dispatch" },
+        409,
+      );
+      await driver(
+        "partner/deliveries",
+        { id: idToShip, revision: next.revision, action: "assign" },
+        403,
+      );
+    }
+    if (action === "accept") {
+      const [job] = await driver("partner/deliveries");
+      assert.equal(job.contact.street, order.street);
+      assert.equal(job.contact.phone, undefined);
+    }
+    const visible = await readShipmentOrder();
+    assert.equal(visible.manual_shipment.status, stage);
+    assert.equal(visible.manual_shipment.reference, info.reference);
+    assert.equal(visible.status, status);
+    assert.equal(visible.manual_shipment.events.length, revision - 1);
+    if (stage === "Out for delivery") {
+      assert.match(sent.at(-1).text, /Call dispatch: \+916000000000/);
+      assert.match(sent.at(-1).text, /Delivery partner: Example Transport/);
+    }
+    revision = next.revision;
+  }
+
+  assert.equal((await driver("partner/deliveries"))[0].contact, null);
+  const newRequest = () =>
+    back(
+      "orders",
+      {
+        ...order,
+        items: [
+          { id: "cumin", qty: 2 },
+          { id: "chilli", qty: 3 },
+        ],
+        requestId: randomUUID(),
+      },
+      201,
+    );
+  const draft = await newRequest();
+  const pricing = {
+    ...update,
+    id: draft.id,
+    tracking: "",
+    status: "Priced",
+    revision: 0,
+    stockChecked: true,
+    ...dates,
+    price: 535,
+    quote: {
+      units: [200, 40],
+      tax: 5,
+      freight: 20,
+      discount: 10,
+      terms: "Bank transfer",
+      expiry: dates.from,
+    },
+  };
+  await seller("seller/orders", { ...pricing, price: 1 }, 400);
+  await seller("seller/orders", {
+    ...pricing,
+    price: 555,
+    quote: { ...pricing.quote, freight: 40 },
+  });
+  await back("orders/respond", {
+    ...draft,
+    revision: 1,
+    decision: "Revise",
+    note: "Please check freight",
+  });
+  await seller("seller/orders", { ...pricing, revision: 2 });
+  await back("orders/accept", { ...draft, revision: 3 });
+  await seller("seller/manual-delivery", {
+    ...draft,
+    revision: 4,
+    action: "assign",
+    partnerAccount,
+  });
+  const alternate = (await seller("seller/delivery-partners")).find(
+    (x) => x.id !== partnerAccount,
+  );
+  await seller("seller/manual-delivery", {
+    ...draft,
+    revision: 5,
+    action: "reassign",
+    partnerAccount: alternate.id,
+    priority: "Urgent",
+  });
+  assert.ok(
+    !(await driver("partner/deliveries")).some((x) => x.id === draft.id),
+  );
+  assert.equal(
+    (
+      await rival(
+        "partner/deliveries?limit=8&date=1999-01-01&priority=Urgent&status=Assigned",
+      )
+    ).length,
+    0,
+  );
+  const job = (await rival("partner/deliveries")).find(
+    (x) => x.id === draft.id,
+  );
+  assert.equal(job.manual_shipment.priority, "Urgent");
+  assert.equal(job.manual_shipment.window.units, undefined);
+  await driver(
+    "partner/deliveries",
+    { ...draft, revision: job.revision, action: "dispatch" },
+    409,
+  );
+  await seller("seller/enquiries", {
+    id: contactEnquiry.id,
+    stage: "Follow-up",
+    memo: "Call next week",
+    followup: "2099-01-01",
+  });
+  assert.equal(
+    (await seller("seller/enquiries?q=follow-up")).enquiries[0].memo,
+    "Call next week",
+  );
+  assert.ok((await seller("seller/customers")).length);
+  await back("seller/catalog", null, 403);
+  await other("orders/" + draft.id + "/invoice?confirm=1", null, 404);
+  assert.ok(
+    (await back("orders/" + draft.id + "/invoice?confirm=1")).length > 400,
+  );
+  const revised = (await back("orders?q=" + draft.id))[0];
+  assert.equal(revised.quotes.length, 2);
+  assert.deepEqual(
+    revised.quotes.map((v) => v.total),
+    [555, 535],
+  );
+  assert.equal(revised.price, 535);
+  assert.match(revised.discussion[0].message, /check freight/);
+  assert.match(revised.quote_window.terms, /Cash on delivery/);
+  assert.ok(
+    (await back("orders/" + draft.id + "/invoice?version=1")).length > 500,
+  );
+  await other("orders/" + draft.id + "/invoice?version=1", null, 404);
+  await rival("partner/availability", { available: false });
+  assert.equal((await rival("partner/availability")).available, false);
+  const fresh = await newRequest();
+  await back("orders/message", {
+    ...fresh,
+    revision: 0,
+    message: "Could you reduce the freight?",
+  });
+  await seller("seller/message", {
+    ...fresh,
+    revision: 1,
+    message: "Yes, please review this offer.",
+  });
+  await seller("seller/orders", { ...pricing, ...fresh, revision: 2 });
+  assert.equal((await back("orders?q=" + fresh.id))[0].discussion.length, 2);
+  await back("orders/accept", { ...fresh, revision: 3 });
+  await seller(
+    "seller/manual-delivery",
+    { ...fresh, action: "assign", revision: 4, partnerAccount: alternate.id },
+    409,
+  );
+  await rival("partner/availability", { available: true });
+  const task = (client, o, revision, action, extra = {}, status = 200) =>
+    client(
+      client === seller ? "seller/manual-delivery" : "partner/deliveries",
+      { ...o, revision, action, ...extra },
+      status,
+    );
+  await task(seller, fresh, 4, "assign", { partnerAccount });
+  await task(driver, fresh, 5, "reject", { note: "Not on route" });
+  await task(seller, fresh, 6, "reassign", { partnerAccount: alternate.id });
+  await task(rival, fresh, 7, "accept");
+  await task(rival, fresh, 8, "dispatch");
+  await task(seller, fresh, 9, "reassign", { partnerAccount });
+  assert.equal((await back("orders?q=" + fresh.id))[0].status, "Dispatched");
+  await back("orders/cancel", { ...fresh, revision: 10 }, 409);
+  await task(driver, fresh, 10, "accept");
+  await task(driver, fresh, 11, "dispatch");
+  await task(driver, fresh, 12, "out", dates);
+  const handover = {
+    cash: 535,
+    early: "Buyer available",
+    recipient: "Buyer Test",
+    note: "Customer unable to access email",
+  };
+  await task(
+    driver,
+    fresh,
+    13,
+    "requestException",
+    { ...handover, cash: 5 },
+    409,
+  );
+  await task(driver, fresh, 13, "requestException", handover);
+  await task(driver, fresh, 14, "approveException", handover, 403);
+  await task(seller, fresh, 14, "approveException", handover, 403);
+  await db.query("UPDATE shop_sessions SET approval_until=NULL");
+  const approveCode = await authorize({
+    id: fresh.id,
+    revision: 14,
+    kind: "approveException",
+  });
+  await task(seller, fresh, 14, "approveException", {
+    ...handover,
+    approval: approveCode,
+  });
+  assert.equal((await back("orders?q=" + fresh.id))[0].payments[0].amount, 535);
+  assert.ok(
+    (await seller("seller/performance")).some(
+      (x) => Number(x.outstanding) === 1035,
+    ),
+  );
+  await back("orders/reschedule", { ...draft, revision: 6, ...dates });
+  await seller("seller/schedule", {
+    ...draft,
+    revision: 7,
+    decision: "Approve",
+  });
+  await task(rival, draft, 8, "accept");
+  await task(rival, draft, 9, "dispatch");
+  await task(rival, draft, 10, "out", dates);
+  await task(rival, draft, 11, "fail", { reason: "Recipient unavailable" });
+  await task(rival, draft, 12, "return", { note: "Address inaccessible" });
+  await task(seller, draft, 13, "receiveReturn");
+  const returned = (await back("orders?q=" + draft.id))[0];
+  assert.equal(returned.manual_shipment.status, "Returned");
+  assert.equal(returned.payments.length, 0);
+  const devices = await back("devices");
+  assert.ok(devices.some((d) => d.current));
+  await back("devices/remove", {
+    id: devices.find((d) => !d.current).device_id,
+  });
+  const near = await newRequest();
+  await seller("seller/orders", { ...pricing, id: near.id });
+  const { workflow } = require("./cod.cjs");
+  const reminders = workflow({
+    api: { get() {} },
+    post() {},
+    rows: async (q, p) => (await db.query(q, p)).rows,
+    todayInIndia: () => dates.from,
+  });
+  assert.ok((await reminders.remind()).some((x) => x.order_id === near.id));
+  assert.equal((await reminders.remind()).length, 0);
+  const decline = await newRequest();
+  await seller("seller/orders", { ...pricing, id: decline.id });
+  await db.query(
+    "UPDATE shop_orders SET quote_window=quote_window||$2::jsonb WHERE id=$1",
+    [decline.id, JSON.stringify({ expiry: "2010-01-01" })],
+  );
+  await back("orders/accept", { ...decline, revision: 1 }, 409);
+  await back("orders/respond", {
+    ...decline,
+    revision: 1,
+    decision: "Decline",
+  });
+  assert.equal((await back("orders?q=" + decline.id))[0].status, "Cancelled");
+  await seller("seller/delivery-partners/disable", { id: partnerAccount });
+  await driver("partner/deliveries", null, 403);
+  await driver(
+    "partner/deliveries",
+    { id: idToShip, revision, action: "deliver" },
+    403,
+  );
+  const shipped = await readShipmentOrder();
+  assert.equal(
+    shipped.manual_shipment.events[4].reason,
+    "Recipient unavailable",
+  );
+  assert.deepEqual(shipped.manual_shipment.window, dates);
+  assert.equal(
+    (await other("orders")).some((o) => o.id === idToShip),
+    false,
+  );
+  await seller(
+    "seller/manual-delivery",
+    { id: idToShip, revision, action: "deliver" },
+    403,
+  );
+  const cash = {
+    id: idToShip,
+    revision,
+    amount: 500,
+    kind: "Settled",
+    method: "COD",
+    reference: "Daily cash book",
+  };
+  assert.equal((await readShipmentOrder()).payments[0].kind, "Collected");
+  await seller("seller/payment", { ...cash, method: "UPI" }, 400);
+  await seller("seller/payment", { ...cash, amount: 200 }, 409);
+  await seller("seller/payment", cash, 403);
+  async function authorize(c) {
+    await seller("seller/approval", {
+      id: c.id,
+      revision: c.revision,
+      action: c.kind,
+    });
+    return mail.get("seller@gmail.com");
+  }
+  cash.approval = await authorize(cash);
+  await db.query(
+    "ALTER TABLE shop_audit ADD CONSTRAINT audit_test CHECK (action NOT LIKE '%Settled%')",
+  );
+  await seller("seller/payment", cash, 500);
+  assert.equal((await readShipmentOrder()).payments.length, 1);
+  await db.query("ALTER TABLE shop_audit DROP CONSTRAINT audit_test");
+  const settled = await Promise.allSettled([
+    seller("seller/payment", cash),
+    seller("seller/payment", cash),
+  ]);
+  assert.equal(settled.filter((r) => r.status === "fulfilled").length, 1);
+  assert.equal(settled.find((r) => r.status === "rejected").reason.actual, 409);
+  await seller("seller/payment", cash, 409);
+  assert.equal((await readShipmentOrder()).payments.length, 2);
+  assert.ok((await seller("seller/audit")).length);
+  await t.test(
+    "Phase 7 reports reconcile collections, restrict access and export",
+    async () => {
+      await back("seller/reports", null, 403);
+      await rival("seller/reports?format=xlsx", null, 403);
+      await browser()("seller/reports?format=pdf", null, 401);
+      await seller("seller/reports?from=2026-02-30", null, 400);
+      await seller("seller/reports?from=2026-04-01&to=2026-03-01", null, 400);
+      const empty = await seller("seller/reports?to=2000-01-01");
+      assert.equal(empty.stats.orders, 0);
+      const result = await seller("seller/reports");
+      const section = (k) => result.sections.find((x) => x.key === k).rows;
+      assert.equal(result.stats.collected, 1035);
+      assert.equal(result.stats.settled, 500);
+      assert.equal(result.stats.due, 535);
+      assert.equal(section("outstanding").length, 1);
+      assert.equal(section("outstanding")[0][4], 535);
+      assert.equal(
+        section("partners").reduce((n, r) => n + r[6], 0),
+        535,
+      );
+      assert.equal(
+        section("monthly").reduce((n, r) => n + r[1], 0),
+        result.stats.orders,
+      );
+      const file = await seller("seller/reports?format=xlsx");
+      const book = new (require("exceljs").Workbook)();
+      await book.xlsx.load(file);
+      assert.equal(book.worksheets.length, 8);
+      assert.equal(
+        book.getWorksheet("Outstanding COD").getCell("E5").value,
+        535,
+      );
+      const pdf = await seller("seller/reports?format=pdf");
+      assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+      assert.ok(pdf.toString("latin1").includes("%%EOF"));
+    },
+  );
+  const cat = await seller("seller/catalog");
+  await seller("seller/catalog", { ...cat[0], hidden: true });
+  assert.equal((await back("catalog")).length, 8);
+  await seller("seller/coverage", { pins: "788005" });
+  assert.equal((await back("coverage?pin=788005")).covered, true);
+  await back("preferences", { saved: ["cumin"], addresses: [order] });
+  assert.equal((await back("preferences")).addresses.length, 1);
+  assert.ok((await back("notifications")).length);
+  assert.ok((await seller("seller/notifications")).length);
+  assert.ok((await rival("partner/notifications")).length);
+  await back("changes?scope=admin", null, 403);
+  assert.ok((await seller("changes?scope=admin")).latest);
+  assert.ok((await rival("changes?scope=partner")).latest);
+  const receipt = (await readShipmentOrder()).payments[0].receipt;
+  assert.ok(
+    (await back("orders/" + idToShip + "/invoice?receipt=" + receipt)).length >
+      500,
+  );
+  await seller("seller/payment", {
+    ...cash,
+    revision: revision + 1,
+    kind: "Refund approved",
+  });
+  await seller(
+    "seller/payment",
+    { ...cash, revision: revision + 2, kind: "Refund approved" },
+    409,
+  );
+  await db.query("UPDATE shop_sessions SET approval_until=NULL");
+  const refund = { ...cash, revision: revision + 2, kind: "Refunded" };
+  refund.approval = await authorize(refund);
+  await seller("seller/payment", refund);
+  const reportAfterRefund = await seller("seller/reports");
+  assert.equal(reportAfterRefund.stats.refunds, 500);
+  assert.equal(reportAfterRefund.stats.due, 535);
+  assert.equal(
+    reportAfterRefund.stats.net,
+    reportAfterRefund.stats.gross - 500,
+  );
+  assert.equal((await readShipmentOrder()).payments.at(-1).kind, "Refunded");
+  await db.query("UPDATE shop_orders SET status='Cancelled' WHERE id=$1", [
+    idToShip,
+  ]);
+  assert.ok(
+    (await back("orders/" + idToShip + "/invoice?receipt=" + receipt)).length >
+      400,
+  );
+  await other("orders/" + idToShip + "/invoice?receipt=" + receipt, null, 404);
+  const photo =
+    "data:image/webp;base64," +
+    require("node:fs")
+      .readFileSync("public/images/cumin480.webp")
+      .toString("base64");
+  const created = await seller("seller/catalog", {
+    name: "Test cumin",
+    size: "500 g",
+    category: "Ground Spices",
+    description: "Test only",
+    image: photo,
+  });
+  const newItem = (await back("catalog")).find((x) => x.id === created.id);
+  assert.ok(newItem.image);
+  await seller("seller/catalog", { ...newItem, image: null, archived: true });
+  assert.equal((await back("catalog")).length, 8);
+  const publicUrl = url.replace("/api/", "/");
+  assert.equal(
+    (await fetch(publicUrl + "become-a-distributor")).url,
+    publicUrl + "contact?topic=distributor",
+  );
+  assert.ok(
+    !(await (await fetch(publicUrl + "sitemap.xml")).text()).includes(
+      "become-a-distributor",
+    ),
+  );
+  assert.match(
+    await (await fetch(publicUrl + "sitemap.xml")).text(),
+    /products\/cumin/,
+  );
+  assert.equal((await fetch(publicUrl + "no-such-page")).status, 404);
+  assert.equal((await fetch(publicUrl + "health")).status, 200);
+  await t.test(
+    "pagination boundaries, filtered totals and global ordering",
+    async () => {
+      await db.query(
+        `INSERT INTO shop_orders(id,customer,request_id,contact,lines,created,manual_workflow)
+SELECT gen_random_uuid(),customer,gen_random_uuid(),contact,'[{"name":"PaginationFixture","qty":1}]',now()-i*interval '1 minute',true FROM shop_orders CROSS JOIN generate_series(1,100) i WHERE id=$1`,
+        [idToShip],
+      );
+      const list = "orders?q=PaginationFixture";
+      const compact = await back(list + "&limit=8&offset=96");
+      assert.deepEqual(
+        [compact.total, compact.offset, compact.length],
+        [100, 96, 4],
+      );
+      for (const offset of [0, 50]) {
+        const report = await seller(
+          "seller/" + list + "&summary=1&offset=" + offset,
+        );
+        assert.equal(report.items.length, 50);
+        assert.equal(Number(report.summary.period_total), 100);
+        assert.equal(Number(report.summary.received), 100);
+      }
+      await db.query(
+        "UPDATE shop_orders SET status='Delivered',price=250 WHERE lines::text LIKE '%PaginationFixture%'",
+      );
+      for (const start of [0, 50]) {
+        const { summary } = await seller(
+          "seller/" +
+            list +
+            "&summary=1&days=7&status=Delivered&offset=" +
+            start,
+        );
+        assert.equal(Number(summary.revenue), 25000);
+        assert.deepEqual(summary.top, [["PaginationFixture", 100]]);
+      }
+      const snapshot = await seller("seller/reports");
+      const demand = snapshot.sections
+        .find((x) => x.key === "products")
+        .rows.find((r) => r[0] === "PaginationFixture");
+      assert.deepEqual(demand.slice(2), [100, 100, 100]);
+      const first = await back(list);
+      const last = await back(list + "&offset=50");
+      assert.deepEqual(
+        [
+          first.total,
+          first.offset,
+          first.length,
+          last.total,
+          last.offset,
+          last.length,
+        ],
+        [100, 0, 50, 100, 50, 50],
+      );
+      assert.equal(new Set([...first, ...last].map((o) => o.id)).size, 100);
+      assert.equal((await back(list + "&offset=100")).offset, 50);
+      const oldest = await seller("seller/" + list + "&sort=oldest");
+      assert.equal(oldest[0].id, last.at(-1).id);
+      assert.equal(oldest.total, 100);
+      const empty = await seller(
+        "seller/" + list + "&status=Cancelled&offset=50",
+      );
+      assert.deepEqual([empty.total, empty.offset, empty.length], [0, 0, 0]);
+    },
+  );
+  await t.test(
+    "public and private routes round trip and nested links load directly",
+    async () => {
+      const routes = require("./public/routes.js");
+      for (const [key, id] of Object.entries({
+        ...routes.routes,
+        ...routes.privateRoutes,
+      })) {
+        assert.equal(routes.path(id), "/" + key);
+        assert.equal(routes.id(key), id);
+        const response = await fetch(publicUrl + key);
+        assert.equal(response.status, 200, key);
+        assert.ok(
+          (await response.text()).includes('data-start="' + id + '"'),
+          key,
+        );
+      }
+      assert.equal((await fetch(publicUrl + "recipes/13")).status, 404);
+      assert.equal(
+        (await fetch(publicUrl + "products/cumin/?page=2")).url,
+        publicUrl + "products/cumin?page=2",
+      );
+    },
+  );
+  await t.test(
+    "encrypted backup round trip into an empty database",
+    async () => {
+      const { snapshot, restore } = require("./backup.cjs");
+      const key = require("node:crypto").randomBytes(32);
+      const archive = await snapshot(db, key);
+      const target = new PGlite();
+      try {
+        const damaged = Buffer.from(archive);
+        damaged[damaged.length - 1] ^= 1;
+        await assert.rejects(restore(target, key, damaged));
+        await restore(target, key, archive);
+        for (const table of [
+          "shop_orders",
+          "shop_catalog",
+          "shop_audit",
+          "shop_delivery_partners",
+          "shop_customers",
+          "shop_updates",
+          "shop_enquiries",
+        ]) {
+          const sql = "SELECT count(*) AS n FROM " + table;
+          assert.deepEqual(
+            (await target.query(sql)).rows,
+            (await db.query(sql)).rows,
+          );
+        }
+        assert.equal(
+          (
+            await target.query(
+              "SELECT 1 FROM shop_sessions UNION ALL SELECT 1 FROM shop_codes",
+            )
+          ).rows.length,
+          0,
+        );
+        await assert.rejects(restore(target, key, archive), /empty database/);
+      } finally {
+        await target.close();
+      }
+    },
+  );
+  await seller("activity", {});
+  await db.query(
+    "UPDATE shop_sessions SET seen=now()-interval '31 minutes' WHERE customer IN (SELECT id FROM shop_customers WHERE google_sub='seller')",
+  );
+  await seller("seller/orders", null, 401);
+  await seller("activity", {}, 401);
+  await back("logout-all", {});
+  await googleUser("orders", null, 401);
   const film = await fetch(url.replace("api/", "images/spices-film.mp4"), {
     headers: { Range: "bytes=0-63" },
   });
   assert.equal(film.status, 206);
   assert.equal((await film.arrayBuffer()).byteLength, 64);
+});
+
+test("versioned migrations preserve catalog edits and existing data", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const { migrate } = require("./operations.cjs");
+  await migrate(db);
+  await db.query("UPDATE shop_catalog SET version=8 WHERE id='cumin'");
+  await migrate(db);
+  assert.equal(
+    (await db.query("SELECT version FROM shop_catalog WHERE id='cumin'"))
+      .rows[0].version,
+    8,
+  );
+  assert.equal((await db.query("SELECT * FROM shop_catalog")).rows.length, 9);
+});
+test("production rejects incomplete settings", async () => {
+  await assert.rejects(
+    () => build({ env: { NODE_ENV: "production" } }),
+    /Production requires/,
+  );
+});
+
+test("COD screens distinguish partner handover, exception review and customer receipt", () => {
+  const fs = require("node:fs"),
+    vm = require("node:vm");
+  const sandbox = vm.createContext({ esc: (x) => String(x ?? "") });
+  for (const file of ["operations", "cod", "seller"])
+    vm.runInContext(fs.readFileSync("public/" + file + ".js", "utf8"), sandbox);
+  const w = { from: "2099-01-01", to: "2099-01-02" };
+  const o = {
+    id: randomUUID(),
+    manual_workflow: true,
+    revision: 1,
+    status: "Dispatched",
+    price: 500,
+    manual_shipment: { status: "Out for delivery", window: w, events: [] },
+  };
+  const html = sandbox.shipmentCard(o, true);
+  assert.match(html, /Cash collected in full/);
+  assert.match(html, /Customer delivery code/);
+  assert.doesNotMatch(
+    sandbox.shipmentCard({ ...o, email: "test@example.test" }, true, [
+      { active: true, available: true },
+    ]),
+    /data-shipment-action="deliver"/,
+  );
+  o.manual_shipment.status = "Exception requested";
+  assert.match(
+    sandbox.shipmentCard({ ...o, email: "test@example.test" }, true),
+    /Email approval code/,
+  );
+  assert.doesNotMatch(sandbox.shipmentCard(o, true), /Approve handover/);
+  o.payments = [
+    { kind: "Collected", method: "COD", amount: 500, receipt: randomUUID() },
+  ];
+  assert.match(sandbox.payments(o), /Receipt PDF/);
+  assert.doesNotMatch(sandbox.payments(o), /Reconcile/);
+  assert.match(sandbox.payments(o, true), /Reconcile/);
+  assert.doesNotMatch(sandbox.payments(o, true), /UPI|Bank transfer/);
+  o.status = "Priced";
+  o.lines = [{ name: "Cumin", qty: 2 }];
+  Object.assign(w, {
+    units: [250],
+    discount: 0,
+    freight: 0,
+    tax: 0,
+    expiry: w.from,
+  });
+  o.quotes = [
+    { total: 600, terms: { ...w, freight: 100 } },
+    { total: 500, terms: w },
+  ];
+  assert.match(sandbox.quoteDesk(o), /Download v2/);
+  assert.match(sandbox.quoteDesk(o), /₹100 less/);
+  assert.match(sandbox.quoteDesk(o), /Quote discussion/);
+});
+
+test("a checkout retry survives reload and successful repeat orders get a new key", async () => {
+  const vm = require("node:vm"),
+    src = require("node:fs").readFileSync("public/dashboard.js", "utf8");
+  const storage = new Map();
+  const reload = () =>
+    vm.runInNewContext(src + "\npendingCheckout", {
+      crypto: require("node:crypto").webcrypto,
+      TextEncoder,
+      sessionStorage: {
+        getItem: (k) => storage.get(k),
+        setItem: (k, v) => storage.set(k, v),
+        removeItem: (k) => storage.delete(k),
+      },
+    });
+  const order = {
+    email: "buyer@example.test",
+    items: [{ id: "cumin", qty: 2 }],
+  };
+  const pending = await reload()(order);
+  assert.equal((await reload()(order)).id, pending.id);
+  assert.notEqual(
+    (await reload()({ ...order, items: [{ id: "cumin", qty: 3 }] })).id,
+    pending.id,
+  );
+  assert.ok(!JSON.stringify([...storage]).includes(order.email));
+  pending.complete();
+  assert.notEqual((await reload()(order)).id, pending.id);
 });

@@ -1,0 +1,6 @@
+ALTER TABLE shop_sessions ADD COLUMN IF NOT EXISTS device_id uuid DEFAULT gen_random_uuid(), ADD COLUMN IF NOT EXISTS device text DEFAULT 'Previous session', ADD COLUMN IF NOT EXISTS approval text, ADD COLUMN IF NOT EXISTS approval_until timestamptz, ADD COLUMN IF NOT EXISTS approval_tries int DEFAULT 0;
+ALTER TABLE shop_delivery_partners ADD COLUMN IF NOT EXISTS available boolean NOT NULL DEFAULT true;
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS quotes jsonb NOT NULL DEFAULT '[]', ADD COLUMN IF NOT EXISTS discussion jsonb NOT NULL DEFAULT '[]', ADD COLUMN IF NOT EXISTS reminded boolean NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS reschedule jsonb;
+UPDATE shop_orders SET quotes=jsonb_build_array(jsonb_build_object('terms',quote_window,'total',price,'at',updated)) WHERE manual_workflow AND quote_window IS NOT NULL AND price IS NOT NULL AND quotes='[]';
+CREATE INDEX IF NOT EXISTS shop_quote_reminders ON shop_orders(status) WHERE status='Priced' AND NOT reminded;
+CREATE INDEX IF NOT EXISTS shop_devices ON shop_sessions(customer,device_id);

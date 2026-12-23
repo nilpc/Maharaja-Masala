@@ -39,3 +39,7 @@ coverage/
 
 # docker
 .docker/
+
+# Local maintenance archives and design drafts
+*.mmbackup
+.taste-skill/

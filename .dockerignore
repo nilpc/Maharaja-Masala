@@ -8,3 +8,11 @@
 !package-lock.json
 
 !order-tools.cjs
+!operations.sql
+!operations.cjs
+!pages.cjs
+
+!cod.cjs
+!cod.sql
+
+!reports.cjs

@@ -5,7 +5,10 @@
   "scripts": {
     "start": "node server.cjs",
     "dev": "node server.cjs",
-    "lint": "node --check public/app.js && node --check public/journal.js && node --check order-tools.cjs && node --check server.cjs && node --check public/enquiries.js && node --check public/accounts.js && node --check public/seller.js",
+    "demo": "node demo.cjs",
+    "backup": "node backup.cjs backup",
+    "restore": "node backup.cjs restore",
+    "lint": "node --check demo.cjs && node --check reports.cjs && node --check public/reports.js && node --check backup.cjs && node --check cod.cjs && node --check public/cod.js && node --check operations.cjs && node --check public/routes.js && node --check public/dashboard.js && node --check public/navigation.js && node --check pages.cjs && node --check public/operations.js && node --check public/app.js && node --check public/journal.js && node --check order-tools.cjs && node --check server.cjs && node --check public/enquiries.js && node --check public/accounts.js && node --check public/seller.js",
     "build": "node check.cjs",
     "test": "npm run lint && npm run build && node --test orders.test.cjs"
   },
@@ -14,6 +17,7 @@
     "@nestjs/core": "^11.2.14",
     "@nestjs/platform-express": "^11.2.14",
     "cookie-parser": "^1.4.7",
+    "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.6",
     "google-auth-library": "^11.4.1",
@@ -25,5 +29,11 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "prettier": "^3.10.3"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "0.12.5",
+      "uuid": "11.1.1"
+    }
   }
 }

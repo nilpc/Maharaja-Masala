@@ -1,0 +1,251 @@
+.reports {
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.reports-heading,
+#reportFiles,
+#reportPeriod,
+.cash-meter,
+.report-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+.reports-heading {
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+.reports-heading h2 {
+  margin: 0;
+}
+.reports a {
+  color: #751e21;
+  font-weight: 600;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+.reports a:hover {
+  text-decoration: underline;
+}
+#reportPeriod {
+  align-items: end;
+  margin: 0 0 12px;
+}
+#reportPeriod label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+#reportPeriod input {
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 16px;
+  background: #fffdf9;
+  color: inherit;
+  border: 1px solid #cdbfae;
+  border-radius: 8px;
+}
+#reportPeriod .cta {
+  min-height: 44px;
+  padding: 10px 20px;
+}
+.reports .report-caption {
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 12px 0 18px;
+  color: #66584c;
+}
+.report-kpis {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: 14px;
+  background: linear-gradient(105deg, #58171a, #85242a);
+  color: #fff9eb;
+  padding: 22px 0;
+}
+.report-kpis div {
+  padding: 0 18px;
+  border-left: 1px solid #ffffff42;
+  min-width: 0;
+}
+.report-kpis div:first-child {
+  border-left: 0;
+}
+.report-kpis dt {
+  font-size: 14px;
+  color: #ffdfb0;
+  font-weight: 600;
+}
+.report-kpis dd {
+  margin: 0;
+}
+.report-kpis dd:first-of-type {
+  font-size: clamp(24px, 2.3vw, 38px);
+  letter-spacing: -0.035em;
+  font-weight: 600;
+  margin: 6px 0;
+}
+.report-kpis dd:last-child {
+  font-size: 13px;
+  color: #f3e4db;
+}
+.cash-meter {
+  padding: 10px 0;
+  font-size: 14px;
+}
+.cash-meter progress {
+  flex: 1;
+  height: 12px;
+  accent-color: #34644a;
+  min-width: 80px;
+}
+.report-tabs {
+  border-bottom: 1px solid #dacdbf;
+  gap: 0 20px;
+  margin-top: 16px;
+}
+.report-tabs a {
+  font-size: 14px;
+  color: #594d41;
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+}
+.report-tabs a[aria-current] {
+  border-bottom-color: #821920;
+  color: #821920;
+}
+.business-table {
+  font-size: 14px;
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  background: #fffdf9;
+}
+.business-table th,
+.business-table td {
+  padding: 14px 11px;
+  border-bottom: 1px solid #e6dccc;
+  max-width: 235px;
+  overflow-wrap: anywhere;
+}
+.business-table th {
+  background: #efe8db;
+  color: #594330;
+  font-weight: 600;
+}
+.business-table .amount {
+  text-align: right;
+}
+.business-table td:first-child {
+  font-weight: 600;
+}
+.business-table tbody tr:hover {
+  background: #f8f2e9;
+}
+.report-empty {
+  padding: 24px;
+  background: #fffdf9;
+}
+@media (max-width: 1140px) {
+  .report-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 18px;
+  }
+  .report-kpis div:nth-child(3) {
+    border: 0;
+  }
+}
+@media (max-width: 780px), (min-width: 901px) and (max-width: 1020px) {
+  .business-table,
+  .business-table tbody,
+  .business-table tr {
+    display: block;
+  }
+  .business-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .business-table tr {
+    padding: 12px;
+    margin-bottom: 10px;
+    border: 1px solid #e6dccc;
+    border-radius: 8px;
+  }
+  .business-table td {
+    max-width: none;
+    display: grid;
+    grid-template-columns: 40% minmax(0, 1fr);
+    gap: 12px;
+    padding: 7px 2px;
+    border: 0;
+    text-align: right;
+  }
+  .business-table td:before {
+    content: attr(data-label);
+    text-align: left;
+    color: #6a5b4a;
+    font-weight: 400;
+  }
+  .business-table td a {
+    justify-self: end;
+  }
+}
+@media (max-width: 560px) {
+  .reports-heading {
+    gap: 4px;
+  }
+  #reportPeriod {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  #reportPeriod input {
+    padding: 0 5px;
+    font-size: 14px;
+  }
+  #reportPeriod .cta {
+    padding: 10px 5px;
+    font-size: 14px;
+  }
+  #reportPeriod .line {
+    justify-self: center;
+  }
+  .report-kpis div {
+    padding: 0 10px;
+  }
+  .report-kpis dt {
+    font-size: 13px;
+  }
+  .report-kpis dd:first-of-type {
+    font-size: 22px;
+  }
+  .report-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 8px;
+  }
+  .report-tabs a {
+    font-size: 13px;
+    justify-content: flex-start;
+  }
+  .cash-meter a {
+    width: 100%;
+  }
+}
+@media (max-width: 350px) {
+  #reportPeriod label {
+    grid-column: 1/-1;
+  }
+}
