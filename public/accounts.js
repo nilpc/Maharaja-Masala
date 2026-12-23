@@ -6,12 +6,13 @@ function installAccounts() {
     search = "";
   async function syncPrefs() {
     if (!user) return;
-    prefs = await api("preferences");
-    if (prefs.saved) {
-      state.saved = prefs.saved;
+    const raw = await api("preferences");
+    prefs = { addresses: [], saved: [], emailUpdates: true, ...raw };
+    if (Array.isArray(raw.saved)) {
+      state.saved = raw.saved;
       persist();
     } else if (state.saved.length)
-      prefs = await api("preferences", { addresses: [], saved: state.saved });
+      prefs = await api("preferences", { ...prefs, saved: state.saved });
   }
   document.addEventListener("click", async (e) => {
     if (!user) return;
@@ -159,7 +160,7 @@ function installAccounts() {
     const code = pendingEmail
       ? `<form id="verify"><label>Code sent to ${esc(pendingEmail)}<input name="code" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" maxlength="6"></label><p>Valid for 10 minutes.</p><button class="cta">Verify email →</button> <button class="line" type="button" data-auth="change">Change or resend</button>${err}</form>`
       : `<form id="start"><label>Email address<input type="email" name="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required></label><button class="cta">Send email code →</button>${err}</form>`;
-    return `<div class="identity"><small>${cart ? "Guest checkout" : "Your account"}</small><h3>${cart ? "Continue without a password" : "Find your orders"}</h3><p>Use the same email each time to see past orders and saved delivery details.</p>${provider}${session.emailLogin ? code : ""}${!session.emailLogin && !provider ? '<p class="note">Sign-in and checkout are unavailable. Your bag will stay on this device.</p>' : ""}<div id="accountError" role="alert"></div></div>`;
+    return `<div class="identity"><small>${cart ? "Guest checkout" : "Your account"}</small><h2>${cart ? "Continue without a password" : "Find your orders"}</h2><p>Use the same email each time to see past orders and saved delivery details.</p>${provider}${session.emailLogin ? code : ""}${!session.emailLogin && !provider ? '<p class="note">Sign-in and checkout are unavailable. Your bag will stay on this device.</p>' : ""}<div id="accountError" role="alert"></div></div>`;
   }
   function fields() {
     const v = user.profile || {};
@@ -204,7 +205,7 @@ function installAccounts() {
       "Wholesale enquiry",
       "Review your request",
       items
-        ? `<div class="split checkout"><div>${items}<p>Cash on delivery only. We confirm availability and delivery dates with your quote. You can accept the quote in your account.</p><a href="#products" class="line">Continue shopping</a></div>${user ? `<form id="place" class="identity"><h3>Delivery details</h3>${logout()}${fields()}<p>We’ll save these details with your request and use them to fill in your next order.</p><button class="cta">Request a quote →</button>${err}</form>` : loginBox(true)}</div>`
+        ? `<div class="split checkout"><div>${items}<p>Cash on delivery only. We confirm availability and delivery dates with your quote. You can accept the quote in your account.</p><a href="#products" class="line">Continue shopping</a></div>${user ? `<form id="place" class="identity"><h2>Delivery details</h2>${logout()}${fields()}<p>We’ll save these details with your request and use them to fill in your next order.</p><button class="cta">Request a quote →</button>${err}</form>` : loginBox(true)}</div>`
         : empty("Your bag is empty.") + cta("products", "Find spices"),
     );
   };
@@ -216,7 +217,7 @@ function installAccounts() {
           user.profile.name
             ? "Welcome, " + esc(user.profile.name)
             : "Your account",
-          `${logout()}<div id="buyerTools"></div><div id="accountError" role="alert"></div><section id="profilePanel"><h3>Delivery profile</h3><form id="delivery">${fields()}<button class="cta">Save details</button>${err}</form></section><div class="row historyTitle"><h3>Order history</h3><span class="sync-state" id="guestSync">Checking…</span><button class="line" data-auth="refresh">Refresh</button></div><div id="history" aria-live="polite">${listSkeleton("Loading your orders…")}</div>${user.seller ? cta("admin", "Manage orders") : ""}${user.deliveryPartner ? cta("deliveries", "My deliveries") : ""}`,
+          `${logout()}<div id="buyerTools"></div><div id="accountError" role="alert"></div><section id="profilePanel"><h2>Delivery profile</h2><form id="delivery">${fields()}<button class="cta">Save details</button>${err}</form></section><div class="row historyTitle"><h2>Order history</h2><span class="sync-state" id="guestSync">Checking…</span><button class="line" data-auth="refresh">Refresh</button></div><div id="history" aria-live="polite">${listSkeleton("Loading your orders…")}</div>${user.seller ? cta("admin", "Manage orders") : ""}${user.deliveryPartner ? cta("deliveries", "My deliveries") : ""}`,
         ) +
         band(
           "On this device",
@@ -509,9 +510,13 @@ function installAccounts() {
         render();
       } else if (b.dataset.auth === "refresh") await history();
       else {
+        let added = 0;
         for (const l of orders[Number(b.dataset.reorder)].lines)
-          if (product(l.id))
+          if (product(l.id)) {
             state.cart[l.id] = Math.min(999, (state.cart[l.id] || 0) + l.qty);
+            added++;
+          }
+        if (!added) return toast("Those spices are currently unavailable.");
         persist();
         bag();
       }

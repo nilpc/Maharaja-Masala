@@ -49,6 +49,12 @@
   display: inline-flex;
   align-items: center;
 }
+.work-bar a,
+.work-bar button {
+  min-width: 44px;
+  justify-content: center;
+  padding-inline: 6px;
+}
 .work-bar a:hover,
 .work-bar button:hover,
 .account-nav a:hover {
@@ -58,6 +64,7 @@
   padding-block: 32px;
   max-width: 1090px;
 }
+.dashboard main .page > h1,
 .dashboard main .page > h2 {
   font-size: clamp(32px, 4vw, 50px);
   margin: 0 0 8px;
@@ -163,7 +170,7 @@
 .dashboard .historyTitle {
   margin: 28px 0 8px;
 }
-.dashboard .historyTitle h3 {
+.dashboard .historyTitle :is(h2, h3) {
   margin: 0 auto 0 0;
 }
 .dashboard #buyerTools > .ops-fields {
@@ -332,7 +339,7 @@
   .dashboard .historyTitle {
     flex-wrap: wrap;
   }
-  .dashboard .historyTitle h3 {
+  .dashboard .historyTitle :is(h2, h3) {
     width: 100%;
   }
   .dashboard .page-strip {
@@ -375,7 +382,7 @@
   }
   .dashboard .job-filters input {
     padding-inline: 3px;
-    font-size: 14px;
+    font-size: 16px;
   }
 }
 @media (max-width: 355px) {

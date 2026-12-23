@@ -10,9 +10,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   lint-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +32,8 @@ jobs:
       - run: npm ci
 
       - run: npm test
+
+      - run: npm run test:e2e
 
   docker:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'

@@ -13,14 +13,19 @@
   max-width: 1050px;
   margin: auto;
 }
-.ops-panel h2 {
+.ops-panel h1 {
   font-size: clamp(34px, 5vw, 54px);
   margin: 0 0 24px;
   line-height: 1.1;
 }
+.ops-panel h2,
 .ops-panel h3,
+.ops-box h2,
 .ops-box h3 {
-  font-size: 22px;
+  font:
+    600 22px/1.35 DM,
+    sans-serif;
+  letter-spacing: -0.03em;
   margin: 12px 0;
 }
 .ops-panel img {
@@ -146,10 +151,19 @@
 }
 #sellerViews button,
 .ops-row button,
+.ops-row a,
 .ops-fields button,
 .order-links button,
 .shipment-controls button {
   min-height: 44px;
+}
+.ops-row button,
+.ops-row a {
+  min-width: 44px;
+  padding-inline: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 button:disabled {
   opacity: 0.52;

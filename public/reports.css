@@ -18,6 +18,7 @@
   justify-content: space-between;
   margin-bottom: 18px;
 }
+.reports-heading h1,
 .reports-heading h2 {
   margin: 0;
 }
@@ -27,6 +28,11 @@
   display: inline-flex;
   min-height: 44px;
   align-items: center;
+}
+#reportFiles a {
+  min-width: 44px;
+  padding-inline: 8px;
+  justify-content: center;
 }
 .reports a:hover {
   text-decoration: underline;
@@ -213,7 +219,7 @@
   }
   #reportPeriod input {
     padding: 0 5px;
-    font-size: 14px;
+    font-size: 16px;
   }
   #reportPeriod .cta {
     padding: 10px 5px;

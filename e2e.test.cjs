@@ -1,0 +1,850 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const os = require("node:os");
+const path = require("node:path");
+const fs = require("node:fs");
+const net = require("node:net");
+const { randomUUID } = require("node:crypto");
+const { PGlite } = require("@electric-sql/pglite");
+const { build } = require("./server.cjs");
+const { todayInIndia } = require("./validation.cjs");
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function findChrome() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ].filter(Boolean);
+  const found = candidates.find((p) => fs.existsSync(p));
+  if (!found) {
+    throw new Error("No Chrome/Chromium binary found for E2E tests.");
+  }
+  return found;
+}
+
+async function launchChromeCdp() {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mm-e2e-"));
+  const proc = spawn(
+    findChrome(),
+    [
+      "--headless=new",
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-gpu",
+      "--disable-dev-shm-usage",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-default-apps",
+      "--disable-extensions",
+      "--disable-sync",
+      "--metrics-recording-only",
+      "--mute-audio",
+      "--password-store=basic",
+      "--use-mock-keychain",
+      "--remote-debugging-address=127.0.0.1",
+      "--remote-debugging-port=0",
+      "--user-data-dir=" + userDataDir,
+      "about:blank",
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+
+  const activePortFile = path.join(userDataDir, "DevToolsActivePort");
+  const cleanupProfile = () => {
+    try {
+      fs.rmSync(userDataDir, {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 100,
+      });
+    } catch {}
+  };
+
+  const wsUrl = await new Promise((resolve, reject) => {
+    let stderr = "";
+    let settled = false;
+    const settle = (fn, val, cleanup = false) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearInterval(poll);
+      if (cleanup) {
+        if (proc.exitCode === null) {
+          try {
+            proc.kill("SIGKILL");
+          } catch {}
+        }
+        cleanupProfile();
+      }
+      fn(val);
+    };
+    const timer = setTimeout(() => {
+      settle(
+        reject,
+        new Error("Timed out waiting for Chrome DevTools:\n" + stderr),
+        true,
+      );
+    }, 45000);
+    const poll = setInterval(() => {
+      try {
+        if (!fs.existsSync(activePortFile)) return;
+        const lines = fs
+          .readFileSync(activePortFile, "utf8")
+          .trim()
+          .split(/\r?\n/);
+        if (
+          lines.length >= 2 &&
+          /^\d+$/.test(lines[0]) &&
+          lines[1].startsWith("/")
+        ) {
+          settle(resolve, "ws://127.0.0.1:" + lines[0] + lines[1]);
+        }
+      } catch {}
+    }, 100);
+    poll.unref?.();
+    proc.on("error", (err) => settle(reject, err, true));
+    proc.on("exit", (code) => {
+      settle(
+        reject,
+        new Error("Chrome exited early (" + code + "):\n" + stderr),
+        true,
+      );
+    });
+    proc.stderr.on("data", (chunk) => {
+      stderr += chunk;
+      const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (match) settle(resolve, match[1]);
+    });
+  });
+
+  const ws = new WebSocket(wsUrl);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener("open", resolve, { once: true });
+    ws.addEventListener("error", () => reject(new Error("CDP WebSocket error")), {
+      once: true,
+    });
+  });
+
+  let nextId = 1;
+  const pending = new Map();
+  const listeners = new Set();
+
+  ws.addEventListener("message", (event) => {
+    const msg = JSON.parse(String(event.data));
+    if (msg.id) {
+      const entry = pending.get(msg.id);
+      if (!entry) return;
+      pending.delete(msg.id);
+      if (msg.error) entry.reject(new Error(msg.error.message || "CDP error"));
+      else entry.resolve(msg.result);
+    } else {
+      for (const fn of listeners) fn(msg);
+    }
+  });
+
+  ws.addEventListener("close", () => {
+    for (const entry of pending.values()) {
+      entry.reject(new Error("CDP WebSocket closed"));
+    }
+    pending.clear();
+  });
+
+  function send(method, params = {}, sessionId) {
+    const id = nextId++;
+    const payload = { id, method, params };
+    if (sessionId) payload.sessionId = sessionId;
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      ws.send(JSON.stringify(payload));
+    });
+  }
+
+  function on(fn) {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  }
+
+  async function close() {
+    try {
+      await Promise.race([send("Browser.close"), delay(1000)]);
+    } catch {}
+    try {
+      ws.close();
+    } catch {}
+    if (proc.exitCode === null) {
+      proc.kill("SIGTERM");
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          proc.kill("SIGKILL");
+          resolve();
+        }, 3000);
+        proc.once("exit", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+    try {
+      fs.rmSync(userDataDir, {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 100,
+      });
+    } catch {}
+  }
+
+  return { send, on, close };
+}
+
+function addDays(isoDate, days) {
+  return new Date(Date.parse(isoDate) + days * 86400000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover, 2FA settlement, reports and enquiries", async (t) => {
+  const port = await freePort();
+  const origin = "http://127.0.0.1:" + port;
+  const db = new PGlite();
+  let app;
+  let cdp;
+  t.after(async () => {
+    try {
+      if (cdp) await cdp.close();
+    } finally {
+      try {
+        if (app) await app.close();
+      } finally {
+        await db.close();
+      }
+    }
+  });
+  const mail = new Map();
+  let claims;
+  const env = {
+    APP_ORIGIN: origin,
+    GOOGLE_CLIENT_ID: "e2e-client",
+    SELLER_GOOGLE_SUB: "seller-sub",
+    AUTH_SECRET: randomUUID(),
+    EMAIL_FROM: "e2e@example.test",
+    RESEND_API_KEY: "stub",
+  };
+  const google = {
+    verifyIdToken: async ({ audience, idToken }) => {
+      assert.equal(audience, "e2e-client");
+      assert.equal(idToken, "valid");
+      return { getPayload: () => claims };
+    },
+  };
+  app = await build({
+    db,
+    env,
+    google,
+    deliver: async (_, email, code) => mail.set(email, code),
+    notify: async () => {},
+  });
+  await app.listen(port, "127.0.0.1");
+  cdp = await launchChromeCdp();
+
+  const errors = [];
+  const badResponses = [];
+  const gsiStubBody = Buffer.from(
+    "window.google={accounts:{id:{initialize(){},renderButton(){},disableAutoSelect(){}}}};",
+  ).toString("base64");
+
+  async function newRolePage() {
+    const { browserContextId } = await cdp.send("Target.createBrowserContext");
+    const { targetId } = await cdp.send("Target.createTarget", {
+      url: "about:blank",
+      browserContextId,
+    });
+    const { sessionId } = await cdp.send("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    });
+
+    const loadWaiters = [];
+    const responseWaiters = [];
+
+    cdp.on((msg) => {
+      if (msg.sessionId !== sessionId) return;
+      if (msg.method === "Runtime.exceptionThrown") {
+        const detail = msg.params.exceptionDetails;
+        errors.push(
+          detail?.exception?.description || detail?.text || "Runtime exception",
+        );
+      } else if (msg.method === "Network.responseReceived") {
+        const { url, status } = msg.params.response;
+        if (url.startsWith(origin) && status >= 400) {
+          badResponses.push(status + " " + url);
+        }
+        for (let i = responseWaiters.length - 1; i >= 0; i--) {
+          const w = responseWaiters[i];
+          if (w.match(msg.params.response)) {
+            clearTimeout(w.timer);
+            responseWaiters.splice(i, 1);
+            w.resolve(msg.params.response);
+          }
+        }
+      } else if (msg.method === "Page.loadEventFired") {
+        while (loadWaiters.length) {
+          const w = loadWaiters.shift();
+          clearTimeout(w.timer);
+          w.resolve();
+        }
+      } else if (msg.method === "Fetch.requestPaused") {
+        cdp
+          .send(
+            "Fetch.fulfillRequest",
+            {
+              requestId: msg.params.requestId,
+              responseCode: 200,
+              responseHeaders: [
+                { name: "Content-Type", value: "application/javascript" },
+              ],
+              body: gsiStubBody,
+            },
+            sessionId,
+          )
+          .catch(() => {});
+      }
+    });
+
+    await cdp.send("Page.enable", {}, sessionId);
+    await cdp.send("Runtime.enable", {}, sessionId);
+    await cdp.send("Network.enable", {}, sessionId);
+    await cdp.send(
+      "Emulation.setDeviceMetricsOverride",
+      { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
+      sessionId,
+    );
+    await cdp.send(
+      "Fetch.enable",
+      { patterns: [{ urlPattern: "https://accounts.google.com/*" }] },
+      sessionId,
+    );
+
+    async function evaluate(expression) {
+      const res = await cdp.send(
+        "Runtime.evaluate",
+        { expression, awaitPromise: true, returnByValue: true },
+        sessionId,
+      );
+      if (res.exceptionDetails) {
+        throw new Error(
+          res.exceptionDetails.exception?.description ||
+            res.exceptionDetails.text ||
+            "Evaluation failed",
+        );
+      }
+      return res.result?.value;
+    }
+
+    async function waitFor(condExpr, timeout = 15000) {
+      const deadline = Date.now() + timeout;
+      while (Date.now() < deadline) {
+        if (await evaluate("Boolean(" + condExpr + ")")) return;
+        await delay(50);
+      }
+      throw new Error("Timed out waiting for: " + condExpr);
+    }
+
+    function waitForResponse(match, timeout = 15000) {
+      return new Promise((resolve, reject) => {
+        const entry = {
+          match,
+          resolve,
+          timer: setTimeout(() => {
+            const idx = responseWaiters.indexOf(entry);
+            if (idx >= 0) responseWaiters.splice(idx, 1);
+            reject(new Error("Timed out waiting for matching response"));
+          }, timeout),
+        };
+        responseWaiters.push(entry);
+      });
+    }
+
+    async function goto(url, timeout = 15000) {
+      const loaded = new Promise((resolve, reject) => {
+        const entry = {
+          resolve,
+          timer: setTimeout(
+            () => reject(new Error("Timed out loading " + url)),
+            timeout,
+          ),
+        };
+        loadWaiters.push(entry);
+      });
+      await cdp.send("Page.navigate", { url }, sessionId);
+      await loaded;
+    }
+
+    async function fill(selector, value) {
+      const q = JSON.stringify(selector);
+      const v = JSON.stringify(String(value));
+      await waitFor(`document.querySelector(${q})`);
+      await evaluate(`(() => {
+        const el = document.querySelector(${q});
+        el.value = ${v};
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`);
+    }
+
+    async function selectOption(selector, value) {
+      const q = JSON.stringify(selector);
+      const v = JSON.stringify(String(value));
+      await waitFor(`document.querySelector(${q})`);
+      await evaluate(`(() => {
+        const el = document.querySelector(${q});
+        el.value = ${v};
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`);
+    }
+
+    async function check(selector) {
+      const q = JSON.stringify(selector);
+      await waitFor(`document.querySelector(${q})`);
+      await evaluate(`(() => {
+        const el = document.querySelector(${q});
+        if (!el.checked) {
+          el.checked = true;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      })()`);
+    }
+
+    async function click(selector) {
+      const q = JSON.stringify(selector);
+      await waitFor(
+        `(() => { const el = document.querySelector(${q}); return el && !el.disabled; })()`,
+      );
+      await evaluate(`(() => {
+        const el = document.querySelector(${q});
+        el.scrollIntoView({ block: "center" });
+        el.click();
+      })()`);
+    }
+
+    async function clickText(selector, substring) {
+      const q = JSON.stringify(selector);
+      const s = JSON.stringify(substring);
+      await waitFor(
+        `[...document.querySelectorAll(${q})].some(el => !el.disabled && el.textContent.includes(${s}))`,
+      );
+      await evaluate(`(() => {
+        const el = [...document.querySelectorAll(${q})].find(el => !el.disabled && el.textContent.includes(${s}));
+        el.scrollIntoView({ block: "center" });
+        el.click();
+      })()`);
+    }
+
+    async function text(selector = "body") {
+      const q = JSON.stringify(selector);
+      return (await evaluate(`document.querySelector(${q})?.innerText || ""`)) || "";
+    }
+
+    async function setViewport(width, height, mobile = false) {
+      await cdp.send(
+        "Emulation.setDeviceMetricsOverride",
+        { width, height, deviceScaleFactor: 1, mobile },
+        sessionId,
+      );
+    }
+
+    return {
+      eval: evaluate,
+      waitFor,
+      waitForResponse,
+      goto,
+      fill,
+      selectOption,
+      check,
+      click,
+      clickText,
+      text,
+      setViewport,
+    };
+  }
+
+  async function signInGoogle(page, email, sub) {
+    await page.goto(origin + "/account");
+    const session = await page.eval(
+      `fetch("/api/session", { credentials: "same-origin" }).then(r => r.json())`,
+    );
+    claims = { email, email_verified: true, sub, nonce: session.nonce };
+    const status = await page.eval(
+      `fetch("/api/google", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential: "valid" })
+      }).then(r => r.status)`,
+    );
+    assert.equal(status, 200);
+  }
+
+  const buyer = await newRolePage();
+  const seller = await newRolePage();
+  const partner = await newRolePage();
+
+  const today = todayInIndia();
+  const tomorrow = addDays(today, 1);
+  let orderId;
+
+  await t.test("seller configures PIN coverage and approves delivery partner", async () => {
+    await signInGoogle(seller, "seller@gmail.com", "seller-sub");
+    await signInGoogle(partner, "partner@gmail.com", "partner-sub");
+
+    await seller.goto(origin + "/admin?view=settings");
+    await seller.fill('textarea[name="pins"]', "788001");
+    await Promise.all([
+      seller.waitForResponse(
+        (r) => r.url.endsWith("/api/seller/coverage") && r.status === 200,
+      ),
+      seller.click("button[data-pins]"),
+    ]);
+
+    await seller.goto(origin + "/delivery-team");
+    await seller.fill('#deliveryTeam input[name="email"]', "partner@gmail.com");
+    await seller.fill('#deliveryTeam input[name="name"]', "Barak Dispatch");
+    await seller.fill('#deliveryTeam input[name="businessPhone"]', "+919000000002");
+    await seller.click("#deliveryTeam form button.cta");
+    await seller.waitFor(
+      `document.querySelector(".delivery-team-list")?.textContent.includes("Barak Dispatch")`,
+    );
+  });
+
+  await t.test("buyer browses storefront, checks PIN coverage and adds to bag", async () => {
+    await buyer.goto(origin + "/");
+    await buyer.waitFor(`document.querySelectorAll(".featured .card").length > 0`);
+    assert.match(await buyer.eval("document.title"), /Maharaja Masala/);
+
+    const brokenImages = await buyer.eval(`(async () => {
+      const imgs = [...document.querySelectorAll("img")];
+      for (const img of imgs) {
+        img.loading = "eager";
+        if (!img.complete) {
+          await new Promise((resolve) => {
+            img.addEventListener("load", resolve, { once: true });
+            img.addEventListener("error", resolve, { once: true });
+            setTimeout(resolve, 4000);
+          });
+        }
+      }
+      return imgs
+        .filter((img) => !img.complete || img.naturalWidth === 0)
+        .map((img) => img.getAttribute("src"));
+    })()`);
+    assert.deepEqual(brokenImages, []);
+
+    await buyer.goto(origin + "/products/guntur");
+    await buyer.fill("#areaPin", "788001");
+    await buyer.click("#checkArea");
+    await buyer.waitFor(
+      `document.querySelector("#pinResult")?.textContent.includes("We serve this PIN")`,
+    );
+
+    await buyer.click('main .split button[data-do="add"][data-id="guntur"]');
+    await buyer.click('header button[data-do="bag"]');
+    await buyer.click('dialog[open] a[href="/cart"]');
+    await buyer.waitFor(`location.pathname === "/cart"`);
+  });
+
+  await t.test("buyer completes passwordless OTP checkout and updates fresh-user preferences", async () => {
+    await buyer.fill('#start input[name="email"]', "buyer@example.test");
+    await buyer.click("#start button.cta");
+    await buyer.waitFor(`document.querySelector('#verify input[name="code"]')`);
+    const otp = mail.get("buyer@example.test");
+    assert.match(otp, /^\d{6}$/);
+    await buyer.fill('#verify input[name="code"]', otp);
+    await buyer.click("#verify button.cta");
+
+    await buyer.fill('#place input[name="name"]', "Riverbend Kitchen");
+    await buyer.fill('#place input[name="phone"]', "9000000001");
+    await buyer.fill('#place input[name="street"]', "Unit 6, Club Road");
+    await buyer.fill('#place input[name="city"]', "Silchar");
+    await buyer.fill('#place input[name="pin"]', "788001");
+    await buyer.click("#place button.cta");
+
+    await buyer.waitFor(
+      `location.pathname === "/account" && document.querySelector("details.work-item[open]")`,
+    );
+    const orderText = await buyer.text("details.work-item[open]");
+    assert.match(orderText, /Received/);
+    assert.match(orderText, /Guntur Chilli Powder/);
+    orderId = await buyer.eval(
+      `document.querySelector("details.work-item[open]").getAttribute("data-record")`,
+    );
+    assert.ok(orderId);
+
+    await buyer.goto(origin + "/account?tab=notifications");
+    await Promise.all([
+      buyer.waitForResponse(
+        (r) => r.url.endsWith("/api/preferences") && r.status === 200,
+      ),
+      buyer.click("input[data-emails]"),
+    ]);
+    assert.equal(
+      await buyer.eval(
+        `fetch("/api/preferences", { credentials: "same-origin" }).then(r => r.json()).then(p => p.emailUpdates)`,
+      ),
+      false,
+    );
+    assert.equal((await buyer.text("#accountError")).trim(), "");
+
+    await buyer.goto(origin + "/account?tab=addresses");
+    await Promise.all([
+      buyer.waitForResponse(
+        (r) => r.url.endsWith("/api/preferences") && r.status === 200,
+      ),
+      buyer.click("button[data-store]"),
+    ]);
+    await buyer.waitFor(`document.body.textContent.includes("Address book · 1")`);
+    assert.equal((await buyer.text("#accountError")).trim(), "");
+  });
+
+  await t.test("public distributor enquiry redirect and submission work", async () => {
+    await buyer.goto(origin + "/become-a-distributor");
+    assert.equal(
+      await buyer.eval(`location.pathname + location.search`),
+      "/contact?topic=distributor",
+    );
+    await buyer.waitFor(`document.querySelector('#ask select[name="category"]')`);
+    assert.equal(
+      await buyer.eval(
+        `document.querySelector('#ask select[name="category"]')?.value`,
+      ),
+      "Distribution",
+    );
+    await buyer.fill('#ask input[name="name"]', "Meadow Foods");
+    await buyer.fill('#ask input[name="city"]', "Karimganj");
+    await buyer.fill('#ask input[name="email"]', "trade@meadow.example.test");
+    await buyer.fill(
+      '#ask textarea[name="message"]',
+      "Interested in 500 mixed spice packs monthly.",
+    );
+    await buyer.click("#ask button.cta");
+    await buyer.waitFor(
+      `document.querySelector('#ask [role="status"]')?.textContent.includes("Enquiry received. Your reference is EN-")`,
+    );
+  });
+
+  await t.test("seller prices quote, buyer accepts, seller assigns and partner completes COD handover", async () => {
+    await seller.goto(origin + "/admin");
+    await seller.click(`button.os-row[data-open="${orderId}"]`);
+    await seller.waitFor(`document.querySelector("#os-edit")`);
+    await seller.selectOption('#os-edit select[name="status"]', "Priced");
+    await seller.fill('#os-edit input[name="unit"]', "1680");
+    await seller.fill('#os-edit input[name="freight"]', "140");
+    await seller.fill('#os-edit input[name="tax"]', "0");
+    await seller.fill('#os-edit input[name="discount"]', "0");
+    await seller.fill('#os-edit input[name="expiry"]', today);
+    await seller.fill('#os-edit input[name="from"]', today);
+    await seller.fill('#os-edit input[name="to"]', tomorrow);
+    await seller.check('#os-edit input[name="stockChecked"]');
+    await seller.click('#os-edit button[type="submit"]');
+    await seller.waitFor(`document.querySelector(".os-status.os-Priced")`);
+    assert.match(await seller.text("#sellerPanel"), /₹1,820/);
+
+    await buyer.goto(origin + "/account");
+    await buyer.click(`details.work-item[data-record="${orderId}"] > summary`);
+    await buyer.click(`button[data-accept="${orderId}"]`);
+    await buyer.click("dialog.review-action[open] button.cta");
+    await buyer.waitFor(
+      `document.querySelector('details.work-item[data-record="${orderId}"]')?.textContent.includes("Confirmed")`,
+    );
+
+    await seller.goto(origin + "/admin?order=" + orderId);
+    await seller.waitFor(
+      `[...document.querySelectorAll('select[name="partnerAccount"] option')].some(o => o.textContent.includes("Barak Dispatch"))`,
+    );
+    const partnerOptionValue = await seller.eval(
+      `[...document.querySelectorAll('select[name="partnerAccount"] option')].find(o => o.textContent.includes("Barak Dispatch"))?.value`,
+    );
+    assert.ok(partnerOptionValue);
+    await seller.selectOption('select[name="partnerAccount"]', partnerOptionValue);
+    await seller.fill('input[name="reference"]', "BVD-E2E-1");
+    await seller.click('button[data-shipment-action="assign"]');
+    await seller.waitFor(
+      `document.querySelector(".shipment-current")?.textContent.includes("Assigned")`,
+    );
+
+    await partner.goto(origin + "/deliveries");
+    const jobSel = `details.work-item[data-record="${orderId}"]`;
+    await partner.click(jobSel + " > summary");
+    await partner.click(jobSel + ' button[data-shipment-action="accept"]');
+    await partner.waitFor(
+      `document.querySelector(${JSON.stringify(jobSel)})?.textContent.includes("Unit 6, Club Road")`,
+    );
+    assert.doesNotMatch(await partner.text(jobSel), /9000000001/);
+
+    await partner.click(jobSel + ' button[data-shipment-action="dispatch"]');
+    await partner.waitFor(
+      `document.querySelector(${JSON.stringify(jobSel + " .shipment-current")})?.textContent.includes("Dispatched")`,
+    );
+    await partner.click(jobSel + ' button[data-shipment-action="out"]');
+    await partner.waitFor(
+      `document.querySelector(${JSON.stringify(jobSel + " .shipment-current")})?.textContent.includes("Out for delivery")`,
+    );
+
+    await buyer.goto(origin + "/account");
+    await buyer.click(`details.work-item[data-record="${orderId}"] > summary`);
+    await buyer.click(`button[data-handover="${orderId}"]`);
+    await buyer.waitFor(
+      `/^\\d{6}$/.test((document.querySelector("dialog[open] h2:not(#dt)")?.innerText || "").trim())`,
+    );
+    const handoverOtp = (await buyer.text("dialog[open] h2:not(#dt)")).trim();
+    assert.match(handoverOtp, /^\d{6}$/);
+
+    await partner.fill(jobSel + ' input[name="recipient"]', "Ananya Das");
+    await partner.fill(jobSel + ' input[name="cash"]', "1820");
+    await partner.fill(jobSel + ' input[name="otp"]', handoverOtp);
+    await partner.click(jobSel + ' button[data-shipment-action="deliver"]');
+    await partner.click("dialog.review-action[open] button.cta");
+    await partner.waitFor(
+      `document.querySelector(${JSON.stringify(jobSel + " .work-status")})?.textContent.includes("Delivered")`,
+    );
+  });
+
+  await t.test("seller settles COD with 2FA code and verifies reports and enquiries", async () => {
+    await seller.goto(origin + "/admin?order=" + orderId);
+    await seller.clickText("details > summary", "Reconcile partner cash");
+    await seller.click('button[data-flow="code"]');
+    await seller.waitFor(
+      `document.body.textContent.includes("Check your seller email for the approval code.")`,
+    );
+    const approvalCode = mail.get("seller@gmail.com");
+    assert.match(approvalCode, /^\d{6}$/);
+
+    await seller.fill('.ops-box input[name="reference"]', "Counter RC-100");
+    await seller.fill('.ops-box input[name="approval"]', approvalCode);
+    await seller.click('button[data-flow="cash"]');
+    await seller.eval("window.__e2ePrev = true");
+    await seller.click("dialog.review-action[open] button.cta");
+    await seller.waitFor(
+      `!window.__e2ePrev && [...document.querySelectorAll(".ops-box h3")].some(h => h.textContent.includes("Cash on delivery · Settled"))`,
+    );
+
+    await seller.goto(origin + "/admin?view=reports");
+    await seller.waitFor(`document.querySelector(".report-kpis")`);
+    const kpiText = await seller.text(".report-kpis");
+    assert.match(kpiText, /₹1,820/);
+    assert.match(kpiText, /₹0/);
+    assert.match(await seller.text(".cash-meter"), /100% of COD settled/);
+    assert.equal(
+      await seller.eval(
+        `document.querySelectorAll('#reportFiles a[href*="format=xlsx"]').length`,
+      ),
+      1,
+    );
+    assert.equal(
+      await seller.eval(
+        `document.querySelectorAll('#reportFiles a[href*="format=pdf"]').length`,
+      ),
+      1,
+    );
+
+    await seller.goto(origin + "/admin?view=enquiries");
+    await seller.waitFor(`document.querySelector(".enquiry-card")`);
+    const enquiryText = await seller.text(".enquiry-card");
+    assert.match(enquiryText, /Meadow Foods/);
+    assert.match(enquiryText, /Distributor partnership/i);
+  });
+
+  await t.test("mobile WCAG 2.2 headings, touch targets, input font sizes, and horizontal overflow", async () => {
+    const routesToCheck = [
+      [buyer, "/", ".featured .card"],
+      [buyer, "/products", ".card"],
+      [buyer, "/products/guntur", ".split h1"],
+      [buyer, "/contact", "#ask"],
+      [buyer, "/account", "main h1"],
+      [seller, "/admin", "#sellerPanel .sales-heading select"],
+      [seller, "/admin?view=overview", ".ops-panel:not([hidden]) .ops-stats"],
+      [seller, "/admin?view=reports", ".report-kpis"],
+      [seller, "/admin?view=catalog", ".ops-panel:not([hidden]) .ops-row button"],
+      [seller, "/admin?view=enquiries", "#sellerEnquiries:not([hidden]) .enquiry-card"],
+      [seller, "/delivery-team", "#deliveryTeam .delivery-team-list .shipment-card"],
+    ];
+    await buyer.setViewport(375, 812, true);
+    await seller.setViewport(375, 812, true);
+    for (const [page, route, readySel] of routesToCheck) {
+      await page.goto(origin + route);
+      await page.waitFor(`document.querySelector(${JSON.stringify(readySel)})`);
+      const audit = await page.eval(`(() => {
+        const isVisible = (el) => {
+          if (el.closest("[hidden]")) return false;
+          const st = getComputedStyle(el);
+          if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        };
+        const overflow = document.documentElement.scrollWidth - window.innerWidth;
+        const headings = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")]
+          .filter(isVisible)
+          .map((el) => Number(el.tagName[1]));
+        const h1Count = headings.filter((n) => n === 1).length;
+        const skips = [];
+        for (let i = 1; i < headings.length; i++) {
+          if (headings[i] - headings[i - 1] > 1) skips.push(headings[i - 1] + "->" + headings[i]);
+        }
+        const primaryNav = document.querySelector("header nav");
+        const navLabel = primaryNav ? primaryNav.getAttribute("aria-label") || "" : "";
+        const smallInputs = [...document.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),select,textarea')]
+          .filter(isVisible)
+          .map((el) => ({
+            tag: el.tagName,
+            name: el.getAttribute("name") || el.getAttribute("aria-label") || el.id || "",
+            size: parseFloat(getComputedStyle(el).fontSize),
+          }))
+          .filter((x) => x.size < 16);
+        const targetSelectors = [
+          ".step button",
+          "#sellerPanel .sales-heading select",
+          "#sellerPanel .os-controls select",
+          ".ops-row button",
+        ];
+        const smallTargets = [];
+        for (const sel of targetSelectors) {
+          for (const el of document.querySelectorAll(sel)) {
+            if (!isVisible(el)) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width < 44 || r.height < 44) {
+              smallTargets.push({ sel, text: el.textContent.trim().slice(0, 24), w: r.width, h: r.height });
+            }
+          }
+        }
+        return { overflow, h1Count, skips, navLabel, smallInputs, smallTargets };
+      })()`);
+      assert.ok(audit.overflow <= 0, route + " overflow: " + audit.overflow);
+      assert.equal(audit.h1Count, 1, route + " visible h1 count");
+      assert.deepEqual(audit.skips, [], route + " heading skips");
+      assert.ok(audit.navLabel.trim().length > 0, route + " primary nav aria-label");
+      assert.deepEqual(audit.smallInputs, [], route + " inputs < 16px");
+      assert.deepEqual(audit.smallTargets, [], route + " touch targets < 44px");
+    }
+  });
+
+  assert.deepEqual(errors, []);
+  assert.deepEqual(badResponses, []);
+});

@@ -1142,3 +1142,399 @@ test("a checkout retry survives reload and successful repeat orders get a new ke
   pending.complete();
   assert.notEqual((await reload()(order)).id, pending.id);
 });
+
+test("DB-less mode serves clean catalog, health status, and safe 404/503 guards", async (t) => {
+  const origin = "http://localhost:3000";
+  const app = await build({ db: null, env: { APP_ORIGIN: origin } });
+  await app.listen(0, "127.0.0.1");
+  t.after(() => app.close());
+  const base = (await app.getUrl()) + "/";
+
+  const healthRes = await fetch(base + "health");
+  assert.equal(healthRes.status, 200);
+  assert.deepEqual(await healthRes.json(), { ready: true, database: false });
+
+  const catalogRes = await fetch(base + "api/catalog");
+  assert.equal(catalogRes.status, 200);
+  const catalog = await catalogRes.json();
+  assert.equal(catalog.length, 9);
+  assert.ok(catalog.every((p) => p.image === null));
+
+  const seedsRes = await fetch(base + "products/seeds");
+  assert.equal(seedsRes.status, 200);
+  const seedsHtml = await seedsRes.text();
+  assert.match(seedsHtml, /\/images\/seeds1080\.webp/);
+  assert.doesNotMatch(seedsHtml, /hd\.webp/);
+
+  assert.equal((await fetch(base + "api/coverage?pin=788005")).status, 503);
+  assert.equal((await fetch(base + "api/image/cumin")).status, 404);
+});
+
+test("partial preferences, approval mail failure rollback, expired quote note edits, LIKE escaping, and empty PDF reports", async (t) => {
+  const db = new PGlite();
+  const mail = new Map();
+  const sent = [];
+  let failDeliver = false;
+  const origin = "http://localhost:3000";
+  const env = {
+    APP_ORIGIN: origin,
+    GOOGLE_CLIENT_ID: "test",
+    SELLER_GOOGLE_SUB: "seller",
+    AUTH_SECRET: randomUUID(),
+    EMAIL_FROM: "test",
+    RESEND_API_KEY: "stub",
+  };
+  let claims;
+  const google = {
+    verifyIdToken: async () => ({ getPayload: () => claims }),
+  };
+  const app = await build({
+    db,
+    env,
+    google,
+    notify: async (_, to, body, key) => sent.push({ to, ...body, key }),
+    deliver: async (_, email, code) => {
+      if (failDeliver) {
+        failDeliver = false;
+        throw Error("mail down");
+      }
+      mail.set(email, code);
+    },
+  });
+  await app.listen(0, "127.0.0.1");
+  t.after(async () => {
+    await app.close();
+    await db.close();
+  });
+  const url = (await app.getUrl()) + "/api/";
+  function browser() {
+    const jar = {};
+    return async (path, body, status = 200) => {
+      const r = await fetch(url + path, {
+        method: body ? "POST" : "GET",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          cookie: Object.entries(jar)
+            .map((k) => k.join("="))
+            .join("; "),
+        },
+        body: body && JSON.stringify(body),
+      });
+      for (const c of r.headers.getSetCookie()) {
+        const [name, val] = c.split(";")[0].split("=");
+        jar[name] = val;
+      }
+      const data = /application\/(pdf|vnd\.openxmlformats)/.test(
+        r.headers.get("content-type"),
+      )
+        ? Buffer.from(await r.arrayBuffer())
+        : await r.json();
+      assert.equal(r.status, status, path);
+      return data;
+    };
+  }
+
+  const buyer = browser();
+  const email = "fresh@gmail.com";
+  await buyer("email/start", { email });
+  await buyer("email/verify", { email, code: mail.get(email) });
+
+  // Fresh user partial preferences updates succeed; invalid types return 400.
+  assert.equal(
+    (await buyer("preferences", { emailUpdates: false })).emailUpdates,
+    false,
+  );
+  const savedAddr = {
+    name: "Fresh Buyer",
+    phone: "9000000000",
+    street: "Test Street",
+    city: "Silchar",
+    pin: "788005",
+  };
+  const updatedPrefs = await buyer("preferences", { addresses: [savedAddr] });
+  assert.equal(updatedPrefs.addresses.length, 1);
+  assert.deepEqual(updatedPrefs.saved, []);
+  assert.equal(updatedPrefs.emailUpdates, false);
+  await buyer("preferences", { saved: "bad" }, 400);
+
+  // Create order & enquiry for LIKE wildcard and expired quote note tests.
+  const { id } = await buyer(
+    "orders",
+    {
+      ...savedAddr,
+      email,
+      requestId: randomUUID(),
+      items: [{ id: "cumin", qty: 2 }],
+    },
+    201,
+  );
+  await buyer(
+    "enquiries",
+    {
+      requestId: randomUUID(),
+      source: "Contact",
+      category: "Delivery",
+      name: "Plain Contact",
+      city: "Silchar",
+      email: "plain@example.com",
+      message: "Simple enquiry without wildcards.",
+    },
+    201,
+  );
+
+  // LIKE wildcard characters must not match unrelated records.
+  assert.deepEqual(await buyer("orders?q=%25"), []);
+  assert.deepEqual(await buyer("orders?q=_"), []);
+
+  const seller = browser();
+  claims = {
+    email: "seller@gmail.com",
+    email_verified: true,
+    sub: "seller",
+    nonce: (await seller("session")).nonce,
+  };
+  await seller("google", { credential: "valid" });
+  assert.deepEqual((await seller("seller/enquiries?q=_")).enquiries, []);
+  assert.deepEqual((await seller("seller/enquiries?q=%25")).enquiries, []);
+
+  // Failed approval mail delivery returns 503 and clears cooldown immediately.
+  failDeliver = true;
+  await seller(
+    "seller/approval",
+    { id, revision: 0, action: "Settled" },
+    503,
+  );
+  await seller("seller/approval", { id, revision: 0, action: "Settled" }, 200);
+  assert.ok(/^\d{6}$/.test(mail.get("seller@gmail.com")));
+
+  // Price the order, expire quote in DB, then verify note-only edit succeeds.
+  const futureQuote = {
+    units: [210],
+    freight: 80,
+    tax: 0,
+    discount: 0,
+    expiry: "2099-01-15",
+  };
+  await seller("seller/orders", {
+    id,
+    revision: 0,
+    status: "Priced",
+    price: 500,
+    tracking: "",
+    internal_note: "",
+    from: "2099-01-15",
+    to: "2099-01-16",
+    stockChecked: true,
+    quote: futureQuote,
+  });
+  const expiredTerms = { ...futureQuote, from: "2020-01-15", to: "2020-01-16", expiry: "2020-01-15" };
+  await db.query(
+    "UPDATE shop_orders SET quote_window=quote_window||$2::jsonb WHERE id=$1",
+    [id, JSON.stringify({ from: "2020-01-15", to: "2020-01-16", expiry: "2020-01-15" })],
+  );
+  const sentBefore = sent.length;
+  await seller("seller/orders", {
+    id,
+    revision: 1,
+    status: "Priced",
+    price: 500,
+    tracking: "",
+    internal_note: "Private follow-up note",
+    from: expiredTerms.from,
+    to: expiredTerms.to,
+    stockChecked: false,
+    quote: { ...futureQuote, expiry: expiredTerms.expiry },
+  });
+  const [afterNote] = await seller("seller/orders?q=" + id);
+  assert.equal(afterNote.internal_note, "Private follow-up note");
+  assert.equal(afterNote.quotes.length, 1);
+  assert.equal(sent.length, sentBefore);
+
+  // Changing quote values with expired dates must still be rejected.
+  await seller(
+    "seller/orders",
+    {
+      id,
+      revision: 2,
+      status: "Priced",
+      price: 510,
+      tracking: "",
+      internal_note: "Private follow-up note",
+      from: expiredTerms.from,
+      to: expiredTerms.to,
+      stockChecked: true,
+      quote: { ...futureQuote, freight: 90, expiry: expiredTerms.expiry },
+    },
+    400,
+  );
+
+  // Empty report PDF produces valid PDF output.
+  const emptyPdf = await seller("seller/reports?to=2000-01-01&format=pdf");
+  assert.equal(emptyPdf.subarray(0, 5).toString(), "%PDF-");
+  assert.ok(emptyPdf.toString("latin1").includes("%%EOF"));
+});
+
+test("hidden photo authorization, WebP header validation, Excel formula neutralization, JSON API 404, and backslash redirect guard", async (t) => {
+  const db = new PGlite();
+  const mail = new Map();
+  const origin = "http://localhost:3000";
+  const env = {
+    APP_ORIGIN: origin,
+    GOOGLE_CLIENT_ID: "test",
+    SELLER_GOOGLE_SUB: "seller",
+    AUTH_SECRET: randomUUID(),
+    EMAIL_FROM: "test",
+    RESEND_API_KEY: "stub",
+  };
+  let claims;
+  const app = await build({
+    db,
+    env,
+    google: {
+      verifyIdToken: async () => ({ getPayload: () => claims }),
+    },
+    notify: async () => {},
+    deliver: async (_, email, code) => mail.set(email, code),
+  });
+  await app.listen(0, "127.0.0.1");
+  t.after(async () => {
+    await app.close();
+    await db.close();
+  });
+  const baseUrl = await app.getUrl();
+  const apiUrl = baseUrl + "/api/";
+
+  function client() {
+    const jar = {};
+    const cookie = () =>
+      Object.entries(jar)
+        .map((k) => k.join("="))
+        .join("; ");
+    const save = (r) => {
+      for (const c of r.headers.getSetCookie()) {
+        const [name, val] = c.split(";")[0].split("=");
+        jar[name] = val;
+      }
+    };
+    const json = async (p, body, status = 200) => {
+      const r = await fetch(apiUrl + p, {
+        method: body ? "POST" : "GET",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          cookie: cookie(),
+        },
+        body: body && JSON.stringify(body),
+      });
+      save(r);
+      const data = /application\/(pdf|vnd\.openxmlformats)/.test(
+        r.headers.get("content-type"),
+      )
+        ? Buffer.from(await r.arrayBuffer())
+        : await r.json();
+      assert.equal(r.status, status, p);
+      return data;
+    };
+    const raw = (p) => fetch(baseUrl + p, { headers: { cookie: cookie() } });
+    return { json, raw };
+  }
+
+  const seller = client();
+  const buyer = client();
+  claims = {
+    email: "seller@gmail.com",
+    email_verified: true,
+    sub: "seller",
+    nonce: (await seller.json("session")).nonce,
+  };
+  await seller.json("google", { credential: "valid" });
+
+  await buyer.json("email/start", { email: "buyer2@gmail.com" });
+  await buyer.json("email/verify", {
+    email: "buyer2@gmail.com",
+    code: mail.get("buyer2@gmail.com"),
+  });
+
+  // 1. Fake WebP upload missing "RIFF" header bytes 0-3 is rejected with 400.
+  const fakeWebp =
+    "data:image/webp;base64," +
+    Buffer.from("FAKE0000WEBPextra").toString("base64");
+  await seller.json(
+    "seller/catalog",
+    {
+      name: "Fake photo item",
+      size: "100 g",
+      category: "Ground Spices",
+      description: "Should fail validation",
+      image: fakeWebp,
+    },
+    400,
+  );
+
+  // 2. Hidden uploaded catalog photo returns 404 publicly and for buyers, 200 for seller.
+  const validWebp =
+    "data:image/webp;base64," +
+    require("node:fs")
+      .readFileSync("public/images/cumin480.webp")
+      .toString("base64");
+  const created = await seller.json("seller/catalog", {
+    name: "Secret reserve",
+    size: "250 g",
+    category: "Ground Spices",
+    description: "Private draft product",
+    hidden: true,
+    image: validWebp,
+  });
+  assert.equal((await fetch(baseUrl + "/api/image/" + created.id)).status, 404);
+  assert.equal((await buyer.raw("/api/image/" + created.id)).status, 404);
+  assert.equal((await seller.raw("/api/image/" + created.id)).status, 200);
+
+  // 3. Excel report neutralizes leading formula characters in buyer name.
+  await buyer.json(
+    "orders",
+    {
+      name: "=SUM(1,2)",
+      phone: "9000000001",
+      street: "Unit 1",
+      city: "Silchar",
+      pin: "788001",
+      email: "buyer2@gmail.com",
+      requestId: randomUUID(),
+      items: [{ id: "cumin", qty: 1 }],
+    },
+    201,
+  );
+  const xlsx = await seller.json("seller/reports?format=xlsx");
+  const book = new (require("exceljs").Workbook)();
+  await book.xlsx.load(xlsx);
+  const values = [];
+  for (const sheet of book.worksheets) {
+    sheet.eachRow((row) => row.eachCell((cell) => values.push(cell.value)));
+  }
+  assert.ok(values.includes("'=SUM(1,2)"));
+  assert.ok(!values.includes("=SUM(1,2)"));
+
+  // 4. Unknown /api/* route returns JSON 404.
+  const missingApi = await fetch(baseUrl + "/api/nonexistent");
+  assert.equal(missingApi.status, 404);
+  assert.match(missingApi.headers.get("content-type") || "", /application\/json/);
+  assert.deepEqual(await missingApi.json(), { message: "Not found." });
+
+  // 5. Backslash path does not trigger a 308 redirect to an external host.
+  const u = new URL(baseUrl);
+  const backslashStatus = await new Promise((resolve, reject) => {
+    const req = require("node:http").get(
+      { hostname: u.hostname, port: u.port, path: "/\\evil.com/" },
+      (res) => {
+        res.resume();
+        resolve({ status: res.statusCode, location: res.headers.location });
+      },
+    );
+    req.on("error", reject);
+  });
+  assert.notEqual(backslashStatus.status, 308);
+  assert.ok(!String(backslashStatus.location || "").includes("evil.com"));
+});
+
+

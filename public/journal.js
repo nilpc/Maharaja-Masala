@@ -12,14 +12,12 @@ function originPage(){
  <a class="line" href="#contact">Find us in Silchar ↗</a></div></section>`
 }
 function contactPage(){
- const phone=state.info.phone
  return `<section class="wrap location">
- <div class="visit"><small>Contact Maharaja</small><h1>Find us in<br><em>Silchar.</em></h1>
+ <div class="visit"><small>Contact Maharaja</small><h2>Find us in<br><em>Silchar.</em></h2>
  <div class="address">${icon('pin')}<div><h3>Star Food Udyog</h3><address>Opposite Goshala, Kathal Road<br>Silchar, Cachar, Assam 788005</address></div></div>
- <div class="pair"><a class="cta" href="${mapsURL}" target="_blank" rel="noopener">Google Maps ↗</a><button class="line" id="copyAddress">Copy address</button></div>
- ${state.info.license?'<p>FSSAI · '+esc(state.info.license)+'</p>':''}</div>
+ <div class="pair"><a class="cta" href="${mapsURL}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a><button class="line" id="copyAddress">Copy address</button></div></div>
  <div class="mapFrame">
- <a class="illustration" href="${mapsURL}" aria-label="Search for the Goshala landmark on Google Maps" target="_blank" rel="noopener">
+ <a class="illustration" href="${mapsURL}" aria-label="Search for the Goshala landmark on Google Maps" target="_blank" rel="noopener noreferrer">
  <svg class="landscape" aria-hidden="true" viewBox="0 0 640 410" preserveAspectRatio="xMidYMid slice">
  <defs><pattern id="groves" width="34" height="32" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><circle cx="14" cy="14" r="9" fill="#d6d5b8"/><circle cx="12" cy="12" r="8" fill="#e3e4c9"/></pattern>
  <pattern id="lines" width="12" height="12" patternTransform="rotate(35)" patternUnits="userSpaceOnUse"><path d="M0 0V12" stroke="#e6d7bc" stroke-width="3"/></pattern>
@@ -40,8 +38,8 @@ function contactPage(){
  <section class="helpBand"><div class="wrap">${[
  ['box','Wholesale pricing','Choose your spices and pack quantities for a mixed quote.','bulk','Start a quote'],
  ['doc','Existing enquiries','Check the status of a request or review a price estimate.','account','Track a quote'],
- phone?['user','Talk to our team','Ask about pack sizes, availability or delivery.','https://wa.me/'+phone,'Open WhatsApp']:['pin','Delivery & coverage',state.info.area||'Share your city and PIN code with your quote to confirm delivery.','faq','Delivery FAQs']
- ].map(([k,t,p,url,label])=>`<div>${icon(k)}<h3>${t}</h3><p>${esc(p)}</p><a href="${url.startsWith('https:')?url:'#'+url}">${label} →</a></div>`).join('')}</div></section>`
+ ['pin','Delivery & coverage','Share your city and PIN code with your quote to confirm delivery.','faq','Delivery FAQs']
+ ].map(([k,t,p,url,label])=>`<div>${icon(k)}<h3>${t}</h3><p>${esc(p)}</p><a href="#${url}">${label} →</a></div>`).join('')}</div></section>`
 }
 document.addEventListener('click',async e=>{
  if(e.target.closest('[data-scroll]'))document.getElementById('origins').scrollIntoView({behavior:calm.matches?'instant':'smooth'})

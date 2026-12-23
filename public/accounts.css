@@ -7,6 +7,15 @@
   padding: clamp(18px, 3vw, 38px);
   overflow-wrap: anywhere;
 }
+.identity h2,
+#profilePanel h2,
+.historyTitle h2 {
+  font:
+    600 21px/1.35 DM,
+    sans-serif;
+  letter-spacing: -0.03em;
+  margin: 15px 0;
+}
 .identityLine,
 .historyTitle {
   display: flex;

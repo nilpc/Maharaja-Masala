@@ -8,9 +8,10 @@
     "demo": "node demo.cjs",
     "backup": "node backup.cjs backup",
     "restore": "node backup.cjs restore",
-    "lint": "node --check demo.cjs && node --check reports.cjs && node --check public/reports.js && node --check backup.cjs && node --check cod.cjs && node --check public/cod.js && node --check operations.cjs && node --check public/routes.js && node --check public/dashboard.js && node --check public/navigation.js && node --check pages.cjs && node --check public/operations.js && node --check public/app.js && node --check public/journal.js && node --check order-tools.cjs && node --check server.cjs && node --check public/enquiries.js && node --check public/accounts.js && node --check public/seller.js",
+    "lint": "node --check demo.cjs && node --check reports.cjs && node --check public/reports.js && node --check backup.cjs && node --check cod.cjs && node --check public/cod.js && node --check operations.cjs && node --check public/routes.js && node --check public/dashboard.js && node --check public/navigation.js && node --check pages.cjs && node --check public/operations.js && node --check public/app.js && node --check public/journal.js && node --check order-tools.cjs && node --check server.cjs && node --check public/enquiries.js && node --check public/accounts.js && node --check public/seller.js && node --check validation.cjs && node --check auth.cjs && node --check delivery.cjs && node --check e2e.test.cjs",
     "build": "node check.cjs",
-    "test": "npm run lint && npm run build && node --test orders.test.cjs"
+    "test": "npm run lint && npm run build && node --test orders.test.cjs",
+    "test:e2e": "node --test e2e.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.14",

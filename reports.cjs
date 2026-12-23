@@ -196,6 +196,9 @@ function exportSections({ stats: s, sections }) {
   ];
 }
 
+const safeCell = (v) =>
+  typeof v === "string" && /^[=+\-@\t\r]/.test(v) ? "'" + v : v;
+
 async function workbook(report) {
   const book = new ExcelJS.Workbook();
   book.creator = "Maharaja Masala";
@@ -242,7 +245,7 @@ async function workbook(report) {
             : 19;
     });
     for (const values of rows) {
-      const line = sheet.addRow(values);
+      const line = sheet.addRow(values.map(safeCell));
       line.eachCell((cell, n) => {
         if (money.includes(n - 1)) cell.numFmt = "#,##0;[Red](#,##0);0";
         cell.alignment = { vertical: "middle", wrapText: true };
@@ -352,7 +355,19 @@ function pdf(report, res) {
     if (!page || y > 430) newPage();
     heading();
     if (rows.length) rows.forEach((r, i) => row(r, false, i));
-    else row(["No results"]);
+    else {
+      if (y + 26 > 550) {
+        newPage();
+        heading();
+      }
+      doc.rect(36, y, width, 26).fill("#FFFFFF");
+      doc
+        .font("Helvetica")
+        .fontSize(10)
+        .fillColor("#31241B")
+        .text("No results", 43, y + 7, { width: width - 14 });
+      y += 26;
+    }
     y += 24;
   }
   doc.end();

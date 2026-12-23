@@ -4,7 +4,7 @@ async function showReports(panel, api) {
   const routeFor = (changes) => esc(listUrl(changes));
   const download = (type) =>
     "/api/seller/reports?format=" + type + "&amp;" + esc(dates.toString());
-  panel.innerHTML = `<div class="reports"><div class="reports-heading"><h2>Business reports</h2><div id="reportFiles"></div></div>
+  panel.innerHTML = `<div class="reports"><div class="reports-heading"><h1>Business reports</h1><div id="reportFiles"></div></div>
  <form id="reportPeriod"><label>Orders from<input type="date" name="from" value="${esc(param("from"))}"></label><label>Through<input type="date" name="to" value="${esc(param("to"))}"></label><button class="cta" type="submit">Apply dates</button><a href="/admin?view=reports" class="line">All time</a></form>
  <div id="resultsReport">${listSkeleton("Preparing reports…")}</div></div>`;
   const form = panel.querySelector("form"),

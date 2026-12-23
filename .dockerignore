@@ -16,3 +16,6 @@
 !cod.sql
 
 !reports.cjs
+!validation.cjs
+!auth.cjs
+!delivery.cjs
