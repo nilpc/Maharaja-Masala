@@ -81,7 +81,7 @@ export function Header() {
   return (
     <header className="site-header">
       <div className="wrap row">
-        <Link href="/" aria-label="Maharaja Masala home">
+        <Link href="/" prefetch={false} aria-label="Maharaja Masala home">
           <img
             src="/images/brand.svg"
             alt="Maharaja Masala"
@@ -92,7 +92,11 @@ export function Header() {
         </Link>
 
         <nav aria-label="Primary navigation">
-          <Link href="/" className={pathname === "/" ? "active" : undefined}>
+          <Link
+            href="/"
+            prefetch={false}
+            className={pathname === "/" ? "active" : undefined}
+          >
             Home
           </Link>
           <button
@@ -106,6 +110,7 @@ export function Header() {
           </button>
           <Link
             href="/recipes"
+            prefetch={false}
             className={pathname.startsWith("/recipes") ? "active" : undefined}
           >
             Recipes
@@ -130,6 +135,7 @@ export function Header() {
           </button>
           <Link
             href="/contact"
+            prefetch={false}
             className={pathname === "/contact" ? "active" : undefined}
           >
             Contact
@@ -146,12 +152,13 @@ export function Header() {
           </button>
           <Link
             href="/wishlist"
+            prefetch={false}
             aria-label="Wishlist"
             className={saved.length > 0 ? "liked" : undefined}
           >
             <Icon name="heart" />
           </Link>
-          <Link href="/account" aria-label="Account">
+          <Link href="/account" prefetch={false} aria-label="Account">
             <Icon name="user" />
           </Link>
           <button

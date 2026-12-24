@@ -112,7 +112,18 @@ export function HeroFilm() {
     const v = videoRef.current;
     if (!v) return;
     loadSrc();
-    v.currentTime = idx * 6 + 0.68;
+    const target = idx * 6 + 0.68;
+    if (v.readyState >= 1) {
+      v.currentTime = target;
+    } else {
+      v.addEventListener(
+        "loadedmetadata",
+        () => {
+          v.currentTime = target;
+        },
+        { once: true },
+      );
+    }
     setScene(idx);
     setFills([
       idx > 0 ? 1 : 0.12,
@@ -147,10 +158,10 @@ export function HeroFilm() {
             <p>{body}</p>
           </div>
           <div className="pair">
-            <Link className="cta" href="/products">
+            <Link className="cta" href="/products" prefetch={false}>
               Shop spices <Icon name="arrow" />
             </Link>
-            <Link href="/bulk" className="line">
+            <Link href="/bulk" className="line" prefetch={false}>
               Bulk orders
             </Link>
           </div>

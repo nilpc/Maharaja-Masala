@@ -37,6 +37,7 @@ export function CatalogBrowser({
       <div className="filters" role="navigation" aria-label="Product categories">
         <Link
           href="/products"
+          prefetch={false}
           aria-current={!activeCategory ? "page" : undefined}
         >
           All spices
@@ -45,6 +46,7 @@ export function CatalogBrowser({
           <Link
             key={c.slug}
             href={`/products/${c.slug}`}
+            prefetch={false}
             aria-current={activeCategory === c.category ? "page" : undefined}
           >
             {c.category}
