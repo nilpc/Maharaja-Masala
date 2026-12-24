@@ -2,9 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { enquiryRef } from "@maharaja/shared";
 import { apiFetch } from "@/lib/api";
 import { SectionHeading } from "@/components/ui/SectionHeading";
+
+export function ContactEnquiryForm() {
+  const params = useSearchParams();
+  const initialCategory =
+    params.get("topic") === "distributor" ? "Distribution" : "General";
+  return <EnquiryForm initialCategory={initialCategory} source="Contact" />;
+}
 
 const OPTIONS: Array<[string, string]> = [
   ["General", "General enquiry"],

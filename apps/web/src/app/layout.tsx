@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { SEED_PRODUCTS } from "@maharaja/shared";
 import { StoreProvider } from "@/context/StoreContext";
-import { getServerCatalog } from "@/lib/server-catalog";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { GlobalDialogs } from "@/components/layout/GlobalDialogs";
@@ -44,12 +44,12 @@ export const metadata: Metadata = {
     "Explore Maharaja Masala ground spices, whole seeds, dry chillies and Maharaja Besan from Star Food Udyog in Silchar, Assam.",
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const initialProducts = await getServerCatalog();
+  const initialProducts = SEED_PRODUCTS;
 
   return (
     <html lang="en" className={`${dmSans.variable} ${cormorant.variable}`}>

@@ -181,7 +181,12 @@ export function Header() {
           <div className="wrap mega">
             <div className="links">
               {MEGA_GROUPS[menuGroup].links.map(([href, label]) => (
-                <Link key={href} href={href} onClick={() => setMenuGroup(null)}>
+                <Link
+                  key={href}
+                  href={href}
+                  prefetch={false}
+                  onClick={() => setMenuGroup(null)}
+                >
                   {label}
                 </Link>
               ))}

@@ -3,6 +3,12 @@ import { notFound } from "next/navigation";
 import { RECIPES } from "@maharaja/shared";
 import { RecipeDetailClient } from "@/components/storefront/RecipeDetailClient";
 
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return RECIPES.map((r) => ({ id: String(r.id + 1) }));
+}
+
 export async function generateMetadata({
   params,
 }: {

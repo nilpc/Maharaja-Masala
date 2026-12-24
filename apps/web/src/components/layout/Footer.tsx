@@ -19,31 +19,31 @@ export function Footer() {
           </div>
           <div>
             <strong>Shop</strong>
-            <Link href="/products">All spices</Link>
-            <Link href="/products/ground-spices">Ground spices</Link>
-            <Link href="/products/whole-spices">Whole spices</Link>
-            <Link href="/products/dry-chillies">Dry chillies</Link>
-            <Link href="/products/besan-flours">Besan &amp; flours</Link>
-            <Link href="/guide">Spice guide</Link>
-            <Link href="/quality">Quality &amp; process</Link>
+            <Link href="/products" prefetch={false}>All spices</Link>
+            <Link href="/products/ground-spices" prefetch={false}>Ground spices</Link>
+            <Link href="/products/whole-spices" prefetch={false}>Whole spices</Link>
+            <Link href="/products/dry-chillies" prefetch={false}>Dry chillies</Link>
+            <Link href="/products/besan-flours" prefetch={false}>Besan &amp; flours</Link>
+            <Link href="/guide" prefetch={false}>Spice guide</Link>
+            <Link href="/quality" prefetch={false}>Quality &amp; process</Link>
           </div>
           <div>
             <strong>Business</strong>
-            <Link href="/bulk">Wholesale orders</Link>
-            <Link href="/contact?topic=distributor">Become a distributor</Link>
-            <Link href="/account">Track orders</Link>
-            <Link href="/admin">Seller console</Link>
-            <Link href="/deliveries">Partner deliveries</Link>
+            <Link href="/bulk" prefetch={false}>Wholesale orders</Link>
+            <Link href="/contact?topic=distributor" prefetch={false}>Become a distributor</Link>
+            <Link href="/account" prefetch={false}>Track orders</Link>
+            <Link href="/admin" prefetch={false}>Seller console</Link>
+            <Link href="/deliveries" prefetch={false}>Partner deliveries</Link>
           </div>
           <div>
             <strong>Support</strong>
-            <Link href="/recipes">Recipes</Link>
-            <Link href="/our-story">Our story</Link>
-            <Link href="/contact">Contact us</Link>
-            <Link href="/faq">FAQs</Link>
-            <Link href="/shipping">Shipping &amp; cancellations</Link>
-            <Link href="/terms">Terms</Link>
-            <Link href="/privacy">Privacy</Link>
+            <Link href="/recipes" prefetch={false}>Recipes</Link>
+            <Link href="/our-story" prefetch={false}>Our story</Link>
+            <Link href="/contact" prefetch={false}>Contact us</Link>
+            <Link href="/faq" prefetch={false}>FAQs</Link>
+            <Link href="/shipping" prefetch={false}>Shipping &amp; cancellations</Link>
+            <Link href="/terms" prefetch={false}>Terms</Link>
+            <Link href="/privacy" prefetch={false}>Privacy</Link>
           </div>
         </div>
         <div className="fine row">

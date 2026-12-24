@@ -1,14 +1,18 @@
 import Link from "next/link";
-import { CATEGORY_META, RECIPES, groupedProducts } from "@maharaja/shared";
-import { getServerCatalog } from "@/lib/server-catalog";
+import {
+  CATEGORY_META,
+  RECIPES,
+  SEED_PRODUCTS,
+  groupedProducts,
+} from "@maharaja/shared";
 import { HeroFilm } from "@/components/storefront/HeroFilm";
 import { ProductCard } from "@/components/storefront/ProductCard";
 import { CatalogBrowser } from "@/components/storefront/CatalogBrowser";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { Icon } from "@/components/ui/Icons";
 
-export default async function HomePage() {
-  const products = await getServerCatalog();
+export default function HomePage() {
+  const products = SEED_PRODUCTS;
   const featured = groupedProducts(products.filter((p) => p.featured));
   const groupedCount = groupedProducts(products).length;
 
@@ -53,7 +57,7 @@ export default async function HomePage() {
         <h2>Shop by category</h2>
         <div className="cats">
           {CATEGORY_META.map((c) => (
-            <Link key={c.slug} href={`/products/${c.slug}`}>
+            <Link key={c.slug} href={`/products/${c.slug}`} prefetch={false}>
               <span className={`circle ${c.imageClass}`} />
               {c.label}
             </Link>
@@ -64,7 +68,7 @@ export default async function HomePage() {
       <section className="wrap section featured">
         <div className="row">
           <SectionHeading eyebrow="Kitchen essentials" title="Featured spices" />
-          <Link className="line" href="/products">
+          <Link className="line" href="/products" prefetch={false}>
             View all →
           </Link>
         </div>
@@ -86,7 +90,7 @@ export default async function HomePage() {
             Our story begins on Kathal Road in Silchar, with the familiar
             crackle of cumin in hot oil.
           </p>
-          <Link className="cta" href="/our-story">
+          <Link className="cta" href="/our-story" prefetch={false}>
             Discover our story <Icon name="arrow" />
           </Link>
         </div>
@@ -105,7 +109,7 @@ export default async function HomePage() {
             Mix whole spices, powders and dry chillies in one request. Choose
             your pack quantities and ask for delivery pricing.
           </p>
-          <Link className="cta" href="/bulk">
+          <Link className="cta" href="/bulk" prefetch={false}>
             Request wholesale pricing <Icon name="arrow" />
           </Link>
         </div>
@@ -115,7 +119,7 @@ export default async function HomePage() {
         <SectionHeading eyebrow="From our kitchen" title="Cook with Maharaja" />
         <div className="grid recipes">
           {RECIPES.slice(0, 3).map((r, i) => (
-            <Link key={r.id} href={`/recipes/${r.id + 1}`}>
+            <Link key={r.id} href={`/recipes/${r.id + 1}`} prefetch={false}>
               <div
                 className="food"
                 style={{ ["--pos" as string]: `${i * 50}%` }}
@@ -137,7 +141,7 @@ export default async function HomePage() {
           <p>
             Finish a bowl of golden dal with cumin, whole chillies and hot ghee.
           </p>
-          <Link className="cta" href="/recipes/1">
+          <Link className="cta" href="/recipes/1" prefetch={false}>
             Cook dal tadka <Icon name="arrow" />
           </Link>
         </div>

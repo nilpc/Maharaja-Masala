@@ -1,5 +1,27 @@
 import type { NextConfig } from "next";
 
+const PUBLIC_CACHE_HEADER = {
+  key: "Cache-Control",
+  value: "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400",
+};
+
+const PUBLIC_PATHS = [
+  "/",
+  "/products",
+  "/products/:path*",
+  "/recipes",
+  "/recipes/:path*",
+  "/our-story",
+  "/quality",
+  "/guide",
+  "/faq",
+  "/shipping",
+  "/privacy",
+  "/terms",
+  "/bulk",
+  "/contact",
+];
+
 const nextConfig: NextConfig = {
   transpilePackages: ["@maharaja/shared"],
   images: { unoptimized: true },
@@ -36,6 +58,10 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      ...PUBLIC_PATHS.map((source) => ({
+        source,
+        headers: [PUBLIC_CACHE_HEADER],
+      })),
     ];
   },
 };

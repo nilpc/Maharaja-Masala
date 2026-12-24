@@ -38,7 +38,7 @@ export function ProductCard({
         <Icon name="heart" />
       </button>
 
-      <Link href={`/products/${active.id}`}>
+      <Link href={`/products/${active.id}`} prefetch={false}>
         <div className="photo">
           <img
             src={productImageUrl(active)}

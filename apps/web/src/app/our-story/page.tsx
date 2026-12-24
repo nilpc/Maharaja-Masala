@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { groupedProducts } from "@maharaja/shared";
-import { getServerCatalog } from "@/lib/server-catalog";
+import { SEED_PRODUCTS, groupedProducts } from "@maharaja/shared";
 import { ProductCard } from "@/components/storefront/ProductCard";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { Icon } from "@/components/ui/Icons";
 
 export const metadata: Metadata = { title: "Our story · Silchar, Assam" };
 
-export default async function OurStoryPage() {
-  const products = await getServerCatalog();
+export default function OurStoryPage() {
+  const products = SEED_PRODUCTS;
   const featured = groupedProducts(products.filter((p) => p.featured));
 
   return (

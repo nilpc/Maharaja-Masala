@@ -1,9 +1,9 @@
 import { SEED_PRODUCTS, type CatalogProduct } from "@maharaja/shared";
+import { getConfiguredApiBase } from "@/lib/proxy";
 
 export async function getServerCatalog(): Promise<CatalogProduct[]> {
-  const base = (
-    process.env.API_INTERNAL_URL || "http://127.0.0.1:4000"
-  ).replace(/\/+$/, "");
+  const base = getConfiguredApiBase();
+  if (!base) return SEED_PRODUCTS;
   try {
     const res = await fetch(`${base}/api/catalog`, {
       cache: "no-store",

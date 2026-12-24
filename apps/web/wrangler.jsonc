@@ -2,14 +2,17 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "maharaja-masala-web",
   "main": ".open-next/worker.js",
-  "compatibility_date": "2026-04-01",
+  "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "observability": {
+    "enabled": true
+  },
   "vars": {
-    "API_INTERNAL_URL": "https://api.maharajamasala.example.com"
+    "API_INTERNAL_URL": ""
   }
   // Optional Cloudflare R2 Free media binding (enable after creating bucket):
   // "r2_buckets": [
