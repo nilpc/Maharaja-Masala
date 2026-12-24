@@ -1,4 +1,9 @@
 import { SEED_PRODUCTS } from "@maharaja/shared";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+
+export type ApiServiceBinding = {
+  fetch(input: Request | string, init?: RequestInit): Promise<Response>;
+};
 
 const SKIP_REQ_HEADERS = new Set([
   "host",
@@ -23,6 +28,24 @@ export function getConfiguredApiBase(): string | null {
   return raw.replace(/\/+$/, "");
 }
 
+export async function getApiServiceBinding(): Promise<ApiServiceBinding | null> {
+  try {
+    const ctx = await getCloudflareContext({ async: true });
+    const env = ctx?.env as (CloudflareEnv & { API?: ApiServiceBinding }) | undefined;
+    if (env?.API && typeof env.API.fetch === "function") {
+      return env.API;
+    }
+  } catch {
+    // Running outside OpenNext Cloudflare Workers (e.g. next build / next start / e2e)
+  }
+  return null;
+}
+
+export async function hasApiBackend(): Promise<boolean> {
+  if (getConfiguredApiBase()) return true;
+  return (await getApiServiceBinding()) !== null;
+}
+
 function unconfiguredResponse(req: Request, upstreamPath: string): Response {
   if (req.method === "GET" && upstreamPath === "/api/catalog") {
     return Response.json(SEED_PRODUCTS, {
@@ -42,7 +65,7 @@ function unconfiguredResponse(req: Request, upstreamPath: string): Response {
   return Response.json(
     {
       error:
-        "Live ordering API is not connected yet. Configure API_INTERNAL_URL to enable quotes, sign-in, and checkout.",
+        "Live ordering API is not connected yet. Bind the Cloudflare API Worker (API) or configure API_INTERNAL_URL to enable quotes, sign-in, and checkout.",
     },
     { status: 503, headers: { "Cache-Control": "no-store" } },
   );
@@ -53,11 +76,13 @@ export async function proxyToApi(
   upstreamPath: string,
 ): Promise<Response> {
   const base = getConfiguredApiBase();
-  if (!base) {
+  const apiBinding = base ? null : await getApiServiceBinding();
+  if (!apiBinding && !base) {
     return unconfiguredResponse(req, upstreamPath);
   }
 
-  const search = new URL(req.url).search;
+  const incomingUrl = new URL(req.url);
+  const search = incomingUrl.search;
   const headers = new Headers();
 
   req.headers.forEach((value, key) => {
@@ -67,17 +92,31 @@ export async function proxyToApi(
   });
   headers.set("accept-encoding", "identity");
 
+  if (!headers.has("x-forwarded-proto")) {
+    headers.set("x-forwarded-proto", incomingUrl.protocol.replace(":", ""));
+  }
+  if (!headers.has("x-forwarded-host")) {
+    headers.set("x-forwarded-host", req.headers.get("host") || incomingUrl.host);
+  }
+
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
+  const targetUrl = apiBinding
+    ? `https://api.internal${upstreamPath}${search}`
+    : `${base}${upstreamPath}${search}`;
+  const reqInit = {
+    method: req.method,
+    headers,
+    body: hasBody ? req.body : undefined,
+    redirect: "manual",
+    ...(apiBinding ? {} : { signal: AbortSignal.timeout(20000) }),
+    ...(hasBody ? { duplex: "half" as const } : {}),
+  } as RequestInit;
+
   let upstream: Response;
   try {
-    upstream = await fetch(`${base}${upstreamPath}${search}`, {
-      method: req.method,
-      headers,
-      body: hasBody ? req.body : undefined,
-      redirect: "manual",
-      signal: AbortSignal.timeout(20000),
-      ...(hasBody ? { duplex: "half" as const } : {}),
-    } as RequestInit);
+    upstream = apiBinding
+      ? await apiBinding.fetch(new Request(targetUrl, reqInit))
+      : await fetch(targetUrl, reqInit);
   } catch {
     if (req.method === "GET" && upstreamPath === "/api/catalog") {
       return Response.json(SEED_PRODUCTS, {
@@ -105,6 +144,17 @@ export async function proxyToApi(
       outHeaders.set(key, value);
     }
   });
+
+  // Preserve exact byte length for R2 media streams and byte-range responses
+  const contentType = upstream.headers.get("content-type") || "";
+  const contentEncoding = upstream.headers.get("content-encoding") || "";
+  if (
+    (!contentEncoding || contentEncoding.toLowerCase() === "identity") &&
+    (upstream.status === 206 || contentType.toLowerCase().startsWith("video/"))
+  ) {
+    const contentLength = upstream.headers.get("content-length");
+    if (contentLength) outHeaders.set("content-length", contentLength);
+  }
 
   const setCookies =
     typeof upstream.headers.getSetCookie === "function"

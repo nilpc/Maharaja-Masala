@@ -1,0 +1,22 @@
+{
+  "name": "@maharaja/cf-api",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "dev": "wrangler dev --port 8788 --ip 127.0.0.1",
+    "deploy": "wrangler deploy",
+    "migrate:local": "wrangler d1 migrations apply maharaja-masala-db --local",
+    "migrate:remote": "wrangler d1 migrations apply maharaja-masala-db --remote",
+    "test": "node --test test.mjs"
+  },
+  "dependencies": {
+    "@maharaja/shared": "*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261110.1",
+    "typescript": "5.9.3",
+    "wrangler": "^4.177.0"
+  }
+}

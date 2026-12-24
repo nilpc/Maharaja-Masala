@@ -5,14 +5,16 @@
   "workspaces": [
     "packages/shared",
     "apps/api",
+    "apps/cf-api",
     "apps/web"
   ],
   "scripts": {
     "build:shared": "npm -w @maharaja/shared run build",
     "build:api": "npm -w @maharaja/api run build",
     "build:web": "npm -w @maharaja/web run build",
+    "typecheck:cf-api": "npm -w @maharaja/cf-api run typecheck",
     "build": "npm run build:shared && npm run build:api && npm run build:web",
-    "lint": "npm run build:shared && npm -w @maharaja/api run typecheck && npm -w @maharaja/web run typecheck && node --check server.cjs && node --check demo.cjs && node --check backup.cjs && node --check orders.test.cjs && node --check e2e.test.cjs",
+    "lint": "npm run build:shared && npm -w @maharaja/api run typecheck && npm -w @maharaja/cf-api run typecheck && npm -w @maharaja/web run typecheck && node --check server.cjs && node --check demo.cjs && node --check backup.cjs && node --check orders.test.cjs && node --check e2e.test.cjs",
     "start": "node server.cjs",
     "start:api": "node apps/api/dist/main.js",
     "start:web": "npm -w @maharaja/web run start",

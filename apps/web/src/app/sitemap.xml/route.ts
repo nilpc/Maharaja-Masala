@@ -1,5 +1,5 @@
 import { CATEGORY_META, RECIPES, SEED_PRODUCTS } from "@maharaja/shared";
-import { getConfiguredApiBase, proxyToApi } from "@/lib/proxy";
+import { hasApiBackend, proxyToApi } from "@/lib/proxy";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +47,7 @@ function buildSeedSitemap(origin: string): Response {
 }
 
 export async function GET(req: Request): Promise<Response> {
-  if (getConfiguredApiBase()) {
+  if (await hasApiBackend()) {
     const upstream = await proxyToApi(req, "/sitemap.xml");
     if (upstream.status === 200) return upstream;
   }

@@ -1,14 +1,17 @@
 import { SEED_PRODUCTS, type CatalogProduct } from "@maharaja/shared";
-import { getConfiguredApiBase } from "@/lib/proxy";
+import { getApiServiceBinding, getConfiguredApiBase } from "@/lib/proxy";
 
 export async function getServerCatalog(): Promise<CatalogProduct[]> {
   const base = getConfiguredApiBase();
-  if (!base) return SEED_PRODUCTS;
+  const apiBinding = base ? null : await getApiServiceBinding();
+  if (!apiBinding && !base) return SEED_PRODUCTS;
   try {
-    const res = await fetch(`${base}/api/catalog`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(2000),
-    });
+    const res = apiBinding
+      ? await apiBinding.fetch("https://api.internal/api/catalog")
+      : await fetch(`${base}/api/catalog`, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(2000),
+        });
     if (!res.ok) return SEED_PRODUCTS;
     const data = await res.json();
     if (Array.isArray(data) && data.length > 0) return data as CatalogProduct[];

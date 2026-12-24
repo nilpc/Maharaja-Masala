@@ -1,4 +1,4 @@
-import { getConfiguredApiBase, proxyToApi } from "@/lib/proxy";
+import { hasApiBackend, proxyToApi } from "@/lib/proxy";
 
 export const dynamic = "force-dynamic";
 
@@ -14,13 +14,15 @@ function localHealth(): Response {
   );
 }
 
-export const GET = (req: Request) =>
-  getConfiguredApiBase() ? proxyToApi(req, "/health") : localHealth();
+export async function GET(req: Request): Promise<Response> {
+  return (await hasApiBackend()) ? proxyToApi(req, "/health") : localHealth();
+}
 
-export const HEAD = (req: Request) =>
-  getConfiguredApiBase()
+export async function HEAD(req: Request): Promise<Response> {
+  return (await hasApiBackend())
     ? proxyToApi(req, "/health")
     : new Response(null, {
         status: 200,
         headers: { "Cache-Control": "no-store" },
       });
+}
