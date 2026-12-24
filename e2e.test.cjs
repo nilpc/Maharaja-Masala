@@ -222,19 +222,38 @@ function addDays(isoDate, days) {
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover, 2FA settlement, reports and enquiries", async (t) => {
-  const port = await freePort();
-  const origin = "http://127.0.0.1:" + port;
+  const apiPort = await freePort();
+  const webPort = await freePort();
+  const apiUrl = "http://127.0.0.1:" + apiPort;
+  const origin = "http://127.0.0.1:" + webPort;
   const db = new PGlite();
   let app;
+  let webProc;
   let cdp;
   t.after(async () => {
     try {
       if (cdp) await cdp.close();
     } finally {
       try {
-        if (app) await app.close();
+        if (webProc && webProc.exitCode === null) {
+          webProc.kill("SIGTERM");
+          await new Promise((resolve) => {
+            const timer = setTimeout(() => {
+              try { webProc.kill("SIGKILL"); } catch {}
+              resolve();
+            }, 3000);
+            webProc.once("exit", () => {
+              clearTimeout(timer);
+              resolve();
+            });
+          });
+        }
       } finally {
-        await db.close();
+        try {
+          if (app) await app.close();
+        } finally {
+          await db.close();
+        }
       }
     }
   });
@@ -247,6 +266,8 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     AUTH_SECRET: randomUUID(),
     EMAIL_FROM: "e2e@example.test",
     RESEND_API_KEY: "stub",
+    SERVE_LEGACY_PUBLIC: "false",
+    TRUST_PROXY_HOPS: "1",
   };
   const google = {
     verifyIdToken: async ({ audience, idToken }) => {
@@ -262,7 +283,48 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     deliver: async (_, email, code) => mail.set(email, code),
     notify: async () => {},
   });
-  await app.listen(port, "127.0.0.1");
+  await app.listen(apiPort, "127.0.0.1");
+
+  let webStderr = "";
+  webProc = spawn(
+    process.execPath,
+    [
+      path.join(__dirname, "node_modules/next/dist/bin/next"),
+      "start",
+      "-p",
+      String(webPort),
+      "-H",
+      "127.0.0.1",
+    ],
+    {
+      cwd: path.join(__dirname, "apps/web"),
+      env: { ...process.env, API_INTERNAL_URL: apiUrl },
+      stdio: ["ignore", "ignore", "pipe"],
+    },
+  );
+  webProc.stderr.on("data", (c) => {
+    webStderr += c;
+  });
+
+  const readyDeadline = Date.now() + 30000;
+  let webReady = false;
+  while (Date.now() < readyDeadline) {
+    if (webProc.exitCode !== null) {
+      throw new Error("Next.js server exited early:\n" + webStderr);
+    }
+    try {
+      const r = await fetch(origin + "/health");
+      if (r.ok) {
+        webReady = true;
+        break;
+      }
+    } catch {}
+    await delay(150);
+  }
+  if (!webReady) {
+    throw new Error("Timed out waiting for Next.js server:\n" + webStderr);
+  }
+
   cdp = await launchChromeCdp();
 
   const errors = [];
@@ -398,13 +460,19 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
       await loaded;
     }
 
+    const isHydratedExpr = (q) =>
+      `(() => { const el = document.querySelector(${q}); return Boolean(el && Object.keys(el).some(k => k.startsWith("__reactProps$") || k.startsWith("__reactFiber$"))); })()`;
+
     async function fill(selector, value) {
       const q = JSON.stringify(selector);
       const v = JSON.stringify(String(value));
-      await waitFor(`document.querySelector(${q})`);
+      await waitFor(isHydratedExpr(q));
       await evaluate(`(() => {
         const el = document.querySelector(${q});
-        el.value = ${v};
+        const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+        if (setter) setter.call(el, ${v});
+        else el.value = ${v};
         el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
       })()`);
@@ -413,31 +481,30 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     async function selectOption(selector, value) {
       const q = JSON.stringify(selector);
       const v = JSON.stringify(String(value));
-      await waitFor(`document.querySelector(${q})`);
+      await waitFor(isHydratedExpr(q));
       await evaluate(`(() => {
         const el = document.querySelector(${q});
-        el.value = ${v};
+        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+        if (setter) setter.call(el, ${v});
+        else el.value = ${v};
+        el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
       })()`);
     }
 
     async function check(selector) {
       const q = JSON.stringify(selector);
-      await waitFor(`document.querySelector(${q})`);
+      await waitFor(isHydratedExpr(q));
       await evaluate(`(() => {
         const el = document.querySelector(${q});
-        if (!el.checked) {
-          el.checked = true;
-          el.dispatchEvent(new Event("input", { bubbles: true }));
-          el.dispatchEvent(new Event("change", { bubbles: true }));
-        }
+        if (!el.checked) el.click();
       })()`);
     }
 
     async function click(selector) {
       const q = JSON.stringify(selector);
       await waitFor(
-        `(() => { const el = document.querySelector(${q}); return el && !el.disabled; })()`,
+        `(() => { const el = document.querySelector(${q}); return Boolean(el && !el.disabled && Object.keys(el).some(k => k.startsWith("__reactProps$") || k.startsWith("__reactFiber$"))); })()`,
       );
       await evaluate(`(() => {
         const el = document.querySelector(${q});
@@ -489,6 +556,9 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
 
   async function signInGoogle(page, email, sub) {
     await page.goto(origin + "/account");
+    await page.waitFor(
+      `performance.getEntriesByType("resource").some(r => r.name.endsWith("/api/session") && r.responseEnd > 0)`,
+    );
     const session = await page.eval(
       `fetch("/api/session", { credentials: "same-origin" }).then(r => r.json())`,
     );
@@ -542,19 +612,10 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     const guestAssets = await buyer.eval(
       `performance.getEntriesByType("resource").map(r => new URL(r.name).pathname)`,
     );
-    for (const lazyAsset of [
-      "/seller.js",
-      "/reports.js",
-      "/cod.js",
-      "/operations.js",
-      "/accounts.js",
-      "/seller.css",
-      "/reports.css",
-      "/dashboard.css",
-    ]) {
+    for (const apiPath of ["/api/seller/orders", "/api/seller/overview", "/api/seller/reports"]) {
       assert.ok(
-        !guestAssets.includes(lazyAsset),
-        `Guest homepage unexpectedly requested lazy asset ${lazyAsset}`,
+        !guestAssets.includes(apiPath),
+        `Guest homepage unexpectedly requested seller endpoint ${apiPath}`,
       );
     }
 
@@ -784,10 +845,9 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     await seller.fill('.ops-box input[name="reference"]', "Counter RC-100");
     await seller.fill('.ops-box input[name="approval"]', approvalCode);
     await seller.click('button[data-flow="cash"]');
-    await seller.eval("window.__e2ePrev = true");
     await seller.click("dialog.review-action[open] button.cta");
     await seller.waitFor(
-      `!window.__e2ePrev && [...document.querySelectorAll(".ops-box h3")].some(h => h.textContent.includes("Cash on delivery · Settled"))`,
+      `[...document.querySelectorAll(".ops-box h3")].some(h => h.textContent.includes("Cash on delivery · Settled"))`,
     );
 
     await seller.goto(origin + "/admin?view=reports");

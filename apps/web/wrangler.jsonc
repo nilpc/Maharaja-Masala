@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "maharaja-masala-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-04-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "API_INTERNAL_URL": "https://api.maharajamasala.example.com"
+  }
+  // Optional Cloudflare R2 Free media binding (enable after creating bucket):
+  // "r2_buckets": [
+  //   { "binding": "MEDIA_BUCKET", "bucket_name": "maharaja-masala-media" }
+  // ]
+  // Optional Cron Trigger (recommended: create a separate tiny cron Worker
+  // calling POST https://<your-domain>/api/internal/cron with X-Cron-Secret every 5 min)
+}

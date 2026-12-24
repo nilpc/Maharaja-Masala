@@ -1639,5 +1639,92 @@ test("compression, range pass-through, immutable versioned caching, preloads, an
   assert.equal(rangeRes.body.length, 64);
 });
 
+test("NestJS Swagger OpenAPI, DTO ValidationPipe, SellerGuard, and CronGuard enforce contracts", async (t) => {
+  const { PGlite } = require("@electric-sql/pglite");
+  const db = new PGlite();
+  const cronSecret = "test-cron-secret-value-12345";
+  const origin = "http://localhost:3000";
+  const app = await build({
+    db,
+    env: {
+      APP_ORIGIN: origin,
+      AUTH_SECRET: "x".repeat(32),
+      GOOGLE_CLIENT_ID: "client",
+      SELLER_GOOGLE_SUB: "seller",
+      RESEND_API_KEY: "test",
+      EMAIL_FROM: "shop@example.com",
+      CRON_SECRET: cronSecret,
+      SERVE_LEGACY_PUBLIC: "false",
+    },
+    deliver: async () => {},
+    notify: async () => {},
+  });
+  await app.listen(0, "127.0.0.1");
+  t.after(async () => {
+    await app.close();
+    await db.close();
+  });
+  const baseUrl = await app.getUrl();
+
+  // 1. Swagger OpenAPI document is live and exposes key NestJS endpoints
+  const docsRes = await fetch(baseUrl + "/api/docs-json");
+  assert.equal(docsRes.status, 200);
+  const spec = await docsRes.json();
+  assert.equal(spec.info.title, "Maharaja Masala API");
+  for (const route of [
+    "/api/catalog",
+    "/api/orders",
+    "/api/seller/reports",
+    "/api/internal/cron",
+    "/health",
+  ]) {
+    assert.ok(spec.paths[route], "Missing OpenAPI path: " + route);
+  }
+
+  // 2. DTO ValidationPipe rejects malformed payloads with 400
+  const badEmail = await fetch(baseUrl + "/api/email/start", {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "not-an-email" }),
+  });
+  assert.equal(badEmail.status, 400);
+
+  // 3. @UseGuards(SellerGuard) rejects unauthenticated seller requests with 401
+  const noSeller = await fetch(baseUrl + "/api/seller/overview");
+  assert.equal(noSeller.status, 401);
+
+  // 4. POST /api/internal/cron skips Origin CSRF but enforces X-Cron-Secret
+  const cronDenied = await fetch(baseUrl + "/api/internal/cron", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  assert.equal(cronDenied.status, 401);
+
+  const cronAllowed = await fetch(baseUrl + "/api/internal/cron", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Cron-Secret": cronSecret,
+    },
+    body: "{}",
+  });
+  assert.equal(cronAllowed.status, 200);
+  const cronBody = await cronAllowed.json();
+  assert.equal(typeof cronBody.reminded, "number");
+  assert.equal(typeof cronBody.retried, "number");
+
+  // 5. Pure API mode serves /health, /robots.txt, and /sitemap.xml directly from HealthController
+  const h = await fetch(baseUrl + "/health");
+  assert.equal(h.status, 200);
+  assert.equal((await h.json()).database, "ok");
+  const robots = await fetch(baseUrl + "/robots.txt");
+  assert.equal(robots.status, 200);
+  assert.match(await robots.text(), /Sitemap:/);
+  const sitemap = await fetch(baseUrl + "/sitemap.xml");
+  assert.equal(sitemap.status, 200);
+  assert.match(await sitemap.text(), /\/products\/besan/);
+});
+
 
 
