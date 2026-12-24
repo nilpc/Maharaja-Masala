@@ -12,8 +12,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "maharaja-masala-db",
-      "database_id": "local-dev-placeholder",
+      "database_name": "maharaja-masala",
+      "database_id": "e70ca69a-b083-4c74-a02d-97b33f06002b",
       "migrations_dir": "migrations"
     }
   ],

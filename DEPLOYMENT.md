@@ -11,7 +11,7 @@ Maharaja Masala v2 supports **two interchangeable API backends** behind the same
 | --- | --- | --- | --- |
 | Frontend (`apps/web`) | **Next.js 16 on Cloudflare Workers Free** (`@opennextjs/cloudflare`) | 100k Worker req/day, 3 MiB gzipped Worker, **unlimited static assets** | Static/SSG storefront, Tailwind v4, edge cache, hero MP4s, Service Binding proxy (`env.API`) |
 | Backend (`apps/cf-api`) | **Cloudflare Workers Free** (`maharaja-masala-api`) | 100k Worker req/day, zero cold starts | `/api/*`, OTP/Google auth, quotes, orders, COD, partner portal, seller admin, PDF/XLSX, Cron |
-| Database | **Cloudflare D1 Free** (`maharaja-masala-db`) | 500 MB/DB (5 GB total), 5M reads/day, 100k writes/day, 7-day Time Travel | Users, sessions, OTP codes, orders, updates, enquiries, catalog + uploaded photos (`photo_b64`), settings, audit, rate limits |
+| Database | **Cloudflare D1 Free** (`maharaja-masala`) | 500 MB/DB (5 GB total), 5M reads/day, 100k writes/day, 7-day Time Travel | Users, sessions, OTP codes, orders, updates, enquiries, catalog + uploaded photos (`photo_b64`), settings, audit, rate limits |
 | Scheduler | **Cloudflare Cron Trigger** (`*/5 * * * *`) | Built into `apps/cf-api` | Quote-expiry reminders, pending Resend retries, `shop_limits` bucket cleanup |
 | Transactional Email | **Resend Free** (optional) | 3,000 emails/mo, 100/day | Login OTP, 2FA settlement/refund codes, order notifications |
 | Object Storage | **Cloudflare R2 Free** (optional upgrade) | 10 GB storage, \$0 egress | Uncomment `r2_buckets` later for off-DB uploads & HTTP `206` MP4 byte-range seeking (`/api/media/:name`) |
@@ -48,7 +48,7 @@ Deploy **`maharaja-masala-api` FIRST** so the Service Binding target exists when
 
 ```bash
 # 1. Create D1 database and paste the returned database_id into apps/cf-api/wrangler.jsonc
-npx wrangler d1 create maharaja-masala-db
+npx wrangler d1 create maharaja-masala
 
 # 2. Apply SQLite schema migration
 npm -w @maharaja/cf-api run migrate:remote
