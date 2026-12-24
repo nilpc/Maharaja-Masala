@@ -1,5 +1,6 @@
 // Customer data only lives in this tab's memory and the signed-in API.
 function installAccounts() {
+  const api = apiFetch;
   installCashFlows(api);
   let prefs = {},
     offset = 0,
@@ -110,37 +111,17 @@ function installAccounts() {
     if (box) box.textContent = message;
     else toast(esc(message));
   };
-  async function api(path, body) {
-    const response = await fetch("/api/" + path, {
-      method: body ? "POST" : "GET",
-      credentials: "same-origin",
-      cache: "no-store",
-      headers: { "Content-Type": "application/json" },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const data = await response.json().catch(() => {
-      throw Error(
-        "The server did not respond as expected. Refresh and try again.",
-      );
-    });
-    if (!response.ok) {
-      if (
-        user &&
-        (response.status === 401 ||
-          (response.status === 403 && path.startsWith("partner/") && !body))
-      ) {
-        forget();
-        render();
-        toast("Your session or access has changed. Sign in again.");
-      }
-      throw Error(data.message || "Connection failed. Please try again.");
+  apiClientConfig.onAuthLost = (status, path, body) => {
+    if (
+      user &&
+      (status === 401 ||
+        (status === 403 && path.startsWith("partner/") && !body))
+    ) {
+      forget();
+      render();
+      toast("Your session or access has changed. Sign in again.");
     }
-    if (response.headers.has("X-Total-Count")) {
-      data.total = Number(response.headers.get("X-Total-Count"));
-      data.offset = Number(response.headers.get("X-Page-Offset"));
-    }
-    return data;
-  }
+  };
   function forget() {
     user = null;
     prefs = {};
@@ -268,12 +249,6 @@ function installAccounts() {
           "Restricted dashboard",
           cta("account", "Go to account"),
         );
-  pages.privacy = () =>
-    page(
-      "Account information",
-      "Privacy",
-      '<p>We save your verified email, delivery profile and quote requests in our store database. When you send an enquiry, we save the details you provide so the team can respond. Use the account page to update delivery details for future orders. Sign out on shared devices.</p><p>Your bag and cookbook stay on this browser. Your saved spices and addresses sync to your account. Your assigned delivery partner sees the delivery address while fulfilling the order. We use Google for sign-in, Neon for storage and Resend for email. Contact Star Food Udyog through the enquiry form for corrections, access or deletion requests. Clearing browser data leaves account records intact.</p><button class="line" data-do="clear">Clear local data</button>',
-    );
   function record(o, i) {
     const c = o.contact;
     const steps = statuses.slice(0, 6),
@@ -342,6 +317,7 @@ function installAccounts() {
           ? "<p>No matching orders. Try another search or select All orders.</p>"
           : "<p>No order requests yet.</p>" + cta("products", "Browse spices"));
       restoreRecordFocus(root, open);
+      if (typeof publicLinks === "function") publicLinks(root);
       if (!automatic) jumpToList(root);
     } catch (e) {
       if (root.isConnected) {
@@ -526,9 +502,12 @@ function installAccounts() {
   });
   installEnquiryForm(api);
   return {
-    async init() {
+    async init(prefetchedSession) {
       try {
-        session = await api("session");
+        session =
+          prefetchedSession !== undefined
+            ? prefetchedSession
+            : await api("session");
         user = session.user;
         await syncPrefs();
       } catch {
@@ -539,7 +518,6 @@ function installAccounts() {
       if (session.enabled) {
         installSellerViews(api);
         workspace(api);
-        publicExtras(api);
         mountAlerts(api);
       }
       if ($("#ask") && sessionStorage.helpOrder && user) {

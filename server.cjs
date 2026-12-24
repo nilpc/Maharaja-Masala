@@ -1,6 +1,4 @@
-require("reflect-metadata");
-const { Module } = require("@nestjs/common");
-const { NestFactory } = require("@nestjs/core");
+const http = require("node:http");
 const { Pool } = require("pg");
 const { OAuth2Client } = require("google-auth-library");
 const { randomUUID } = require("node:crypto");
@@ -9,6 +7,8 @@ const { isDeepStrictEqual } = require("node:util");
 const fs = require("node:fs");
 const express = require("express");
 const { rateLimit } = require("express-rate-limit");
+const { createCompression } = require("./compression.cjs");
+const { mountPages, computeAssetVersion } = require("./pages.cjs");
 const { invoice, message, sendUpdate } = require("./order-tools.cjs");
 const { operations, migrate, offset } = require("./operations.cjs");
 const {
@@ -93,19 +93,45 @@ async function build({
     clientId,
     otp,
   });
-  class Storefront {}
-  Module({})(Storefront);
-  const app = await NestFactory.create(Storefront, {
-    logger: false,
-    bodyParser: false,
-  });
-  app.getHttpAdapter().getInstance().disable("x-powered-by");
+  const expressApp = express();
+  expressApp.disable("x-powered-by");
   if (env.TRUST_PROXY_HOPS) {
     const hops = Number(env.TRUST_PROXY_HOPS);
     if (!Number.isInteger(hops) || hops < 0)
       throw new Error("Invalid proxy count");
-    app.getHttpAdapter().getInstance().set("trust proxy", hops);
+    expressApp.set("trust proxy", hops);
   }
+  const server = http.createServer(expressApp);
+  const app = {
+    use: (...args) => expressApp.use(...args),
+    init: async () => app,
+    getHttpAdapter: () => ({ getInstance: () => expressApp }),
+    getHttpServer: () => server,
+    listen: (port, host = "127.0.0.1") =>
+      new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(port, host, () => {
+          server.removeListener("error", reject);
+          resolve(server);
+        });
+      }),
+    getUrl: async () => {
+      const addr = server.address();
+      if (!addr || typeof addr === "string") return origin;
+      const host =
+        addr.address === "::" || addr.address === "0.0.0.0"
+          ? "127.0.0.1"
+          : addr.address;
+      return `http://${host.includes(":") ? `[${host}]` : host}:${addr.port}`;
+    },
+    close: async () => {
+      if (!server.listening) return;
+      await new Promise((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+        server.closeAllConnections?.();
+      });
+    },
+  };
   app.use((req, res, next) => {
     res.set({
       "X-Content-Type-Options": "nosniff",
@@ -118,6 +144,7 @@ async function build({
     if (prod) res.set("Strict-Transport-Security", "max-age=31536000");
     next();
   });
+  app.use(createCompression());
   const api = express.Router();
   api.use(
     (req, res, next) => {
@@ -812,17 +839,33 @@ count(*) FILTER(WHERE cancellation='Requested') AS requests,
     });
   });
   app.use("/api", api);
-  require("./pages.cjs")(app, ops, origin, prod, one, db);
-  app.useStaticAssets(join(__dirname, "public"), {
-    index: "index.html",
-    setHeaders: (res, file) => {
-      if (/\.(webp|woff2|mp4|svg)$/.test(file))
-        res.set(
-          "Cache-Control",
-          "public, max-age=86400, stale-while-revalidate=604800",
-        );
-    },
+  const assetVersion = computeAssetVersion(join(__dirname, "public"));
+  mountPages(app, ops, origin, prod, one, db, assetVersion);
+  app.use((req, res, next) => {
+    if (
+      req.method === "GET" &&
+      req.query.v === assetVersion &&
+      /\.(?:js|css|webp|woff2|mp4|svg)$/.test(req.path)
+    ) {
+      res.set("Cache-Control", "public, max-age=31536000, immutable");
+    }
+    next();
   });
+  app.use(
+    express.static(join(__dirname, "public"), {
+      index: "index.html",
+      setHeaders: (res, file) => {
+        if (res.getHeader("Cache-Control")) return;
+        if (/\.(webp|woff2|mp4|svg)$/.test(file))
+          res.set(
+            "Cache-Control",
+            "public, max-age=3600, stale-while-revalidate=86400",
+          );
+        else if (/\.(js|css)$/.test(file))
+          res.set("Cache-Control", "public, max-age=0, must-revalidate");
+      },
+    }),
+  );
   return app;
 }
 module.exports = { build };

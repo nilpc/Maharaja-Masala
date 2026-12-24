@@ -539,6 +539,24 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     await buyer.goto(origin + "/");
     await buyer.waitFor(`document.querySelectorAll(".featured .card").length > 0`);
     assert.match(await buyer.eval("document.title"), /Maharaja Masala/);
+    const guestAssets = await buyer.eval(
+      `performance.getEntriesByType("resource").map(r => new URL(r.name).pathname)`,
+    );
+    for (const lazyAsset of [
+      "/seller.js",
+      "/reports.js",
+      "/cod.js",
+      "/operations.js",
+      "/accounts.js",
+      "/seller.css",
+      "/reports.css",
+      "/dashboard.css",
+    ]) {
+      assert.ok(
+        !guestAssets.includes(lazyAsset),
+        `Guest homepage unexpectedly requested lazy asset ${lazyAsset}`,
+      );
+    }
 
     const brokenImages = await buyer.eval(`(async () => {
       const imgs = [...document.querySelectorAll("img")];
@@ -557,6 +575,32 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
         .map((img) => img.getAttribute("src"));
     })()`);
     assert.deepEqual(brokenImages, []);
+
+    await buyer.goto(origin + "/products");
+    await buyer.waitFor(`document.querySelectorAll("#listing .card").length === 10`);
+    const productTitles = await buyer.eval(
+      `[...document.querySelectorAll("#listing .card h2")].map(h => h.textContent.trim())`,
+    );
+    assert.ok(productTitles.includes("Maharaja Besan"));
+    assert.ok(productTitles.includes("Fenugreek Seeds"));
+    assert.ok(productTitles.includes("Fennel Seeds"));
+    assert.ok(productTitles.includes("Mustard Seeds"));
+    assert.ok(!productTitles.includes("Whole Spice Mix"));
+    assert.equal(
+      productTitles.filter((t) => t === "Dry Chilli Teja").length,
+      1,
+    );
+    await buyer.click('#listing button[data-do="pack"][data-id="turmeric-10"]');
+    await buyer.waitFor(
+      `document.querySelector('#listing button[data-do="add"][data-id="turmeric-10"]')`,
+    );
+    await buyer.click('#listing button[data-do="pack"][data-id="teja"]');
+    await buyer.waitFor(
+      `document.querySelector('#listing button[data-do="add"][data-id="teja"]')`,
+    );
+
+    await buyer.goto(origin + "/bulk");
+    await buyer.waitFor(`document.querySelectorAll("#catalogue .packRow").length === 14`);
 
     await buyer.goto(origin + "/products/guntur");
     await buyer.fill("#areaPin", "788001");
@@ -776,6 +820,8 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     const routesToCheck = [
       [buyer, "/", ".featured .card"],
       [buyer, "/products", ".card"],
+      [buyer, "/products/besan-flours", ".card"],
+      [buyer, "/bulk", "#catalogue"],
       [buyer, "/products/guntur", ".split h1"],
       [buyer, "/contact", "#ask"],
       [buyer, "/account", "main h1"],
@@ -820,6 +866,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
           .filter((x) => x.size < 16);
         const targetSelectors = [
           ".step button",
+          ".packs button",
           "#sellerPanel .sales-heading select",
           "#sellerPanel .os-controls select",
           ".ops-row button",
@@ -829,7 +876,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
           for (const el of document.querySelectorAll(sel)) {
             if (!isVisible(el)) continue;
             const r = el.getBoundingClientRect();
-            if (r.width < 44 || r.height < 44) {
+            if (r.width + 0.01 < 44 || r.height + 0.01 < 44) {
               smallTargets.push({ sel, text: el.textContent.trim().slice(0, 24), w: r.width, h: r.height });
             }
           }

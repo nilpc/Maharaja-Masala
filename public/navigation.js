@@ -37,8 +37,9 @@ function currentView() {
   }
   return shopRoutes.id(location.pathname.slice(1));
 }
-function publicLinks() {
-  for (const a of document.querySelectorAll('a[href^="#"]')) {
+function publicLinks(root = document) {
+  if (!root?.querySelectorAll) return;
+  for (const a of root.querySelectorAll('a[href^="#"]')) {
     const id = a.getAttribute("href").slice(1),
       path = shopRoutes.path(id);
     if (path) {

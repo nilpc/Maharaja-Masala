@@ -15,6 +15,7 @@ const shopRoutes = (() => {
     "products/ground-spices": "category-0",
     "products/whole-spices": "category-1",
     "products/dry-chillies": "category-2",
+    "products/besan-flours": "category-3",
   };
   for (let i = 0; i < 12; i++) routes["recipes/" + (i + 1)] = "recipe-" + i;
   const privateRoutes = {

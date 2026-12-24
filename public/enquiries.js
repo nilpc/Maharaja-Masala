@@ -27,6 +27,8 @@ function setupEnquiryGuide() {
   update();
 }
 function installEnquiryForm(api) {
+  if (installEnquiryForm._done) return;
+  installEnquiryForm._done = true;
   const pending = new WeakMap();
   document.addEventListener("submit", async (event) => {
     const form = event.target;
@@ -71,10 +73,6 @@ function installEnquiryForm(api) {
       submit.disabled = false;
     }
   });
-}
-
-function enquiryRef(id) {
-  return "EN-" + id.slice(0, 8).toUpperCase();
 }
 
 function mountEnquiries(root, api) {

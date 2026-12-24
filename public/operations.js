@@ -1,10 +1,4 @@
-const indiaDay = () =>
-  new Date(Date.now() + 19800000).toISOString().slice(0, 10);
-const moneyIN = (x) => "₹" + Number(x).toLocaleString("en-IN");
-const inputBox = (label, name, value = "", extra = "") =>
-  `<label>${esc(label)}<input name="${name}" value="${esc(value)}" ${extra}></label>`;
-const choices = (name, values, value) =>
-  `<select aria-label="${name}" name="${name}">${values.map((v) => `<option ${v === value ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
+// Shared formatting and field helpers (indiaDay, moneyIN, inputBox, choices) live in ui.js.
 
 function itemFields(o) {
   const w = o.quote_window || o.quotes?.at(-1)?.terms || {};
@@ -101,7 +95,7 @@ function workspace(api) {
   function editor(p = {}) {
     panel.innerHTML = `<button class="line" data-return>← Catalog</button><h1>${p.id ? "Edit product" : "New product"}</h1>
  <div class="ops-fields" id="productEditor">${inputBox("Product name", "name", p.name)}${choices("category", cats, p.category)}${inputBox("Pack size", "size", p.size)}
- <label>Description<textarea name="description" maxlength="650">${esc(p.description)}</textarea></label>
+ ${textAreaBox("Description", "description", p.description, 'maxlength="650"')}
  ${inputBox("Ingredients and allergens", "ingredients", p.ingredients)}${inputBox("Storage and shelf life", "storage", p.storage)}
  <label>Product image · up to 1 MB<input type="file" name="photo" accept="image/png,image/jpeg,image/webp"></label>
  ${["featured", "hidden", "archived"].map((k, i) => '<label class="ops-check"><input type="checkbox" name="' + k + '" ' + (p[k] ? "checked" : "") + ">" + ["Featured on homepage", "Hide from shoppers", "Archive product"][i] + "</label>").join("")}
@@ -111,7 +105,11 @@ function workspace(api) {
     const current = area;
     panel.innerHTML = listSkeleton("Loading dashboard…");
     try {
-      if (area === "Reports") return await showReports(panel, api);
+      if (area === "Reports") {
+        await ensureBundle("reports");
+        if (area !== current || !panel.isConnected) return;
+        return await showReports(panel, api);
+      }
       let html = "<h1>" + area + "</h1>";
       if (area === "Overview" || area === "Settings") {
         const { summary: s, metrics: m } = await api("seller/overview");
@@ -120,15 +118,13 @@ function workspace(api) {
             ? '<p>Enter the delivery PIN codes confirmed by the business. Other locations will require review.</p><textarea aria-label="Serviceable PIN codes" name="pins">' +
               esc(s.pins) +
               '</textarea><button class="cta" data-pins>Save coverage</button>'
-            : `<small>Needs attention</small><div class="ops-stats">${[
+            : `<small>Needs attention</small>${statGrid([
                 ["New enquiries", s.enquiries],
                 ["Awaiting assignment", s.unassigned],
                 ["Failed attempts", s.failed],
                 ["Cancellations", s.cancellations],
                 ["Failed emails", s.mail],
-              ]
-                .map(([label, n]) => "<div><b>" + n + "</b>" + label + "</div>")
-                .join("")}</div>
+              ])}
  <h2>All orders by status</h2>${m.map((x) => '<div class="ops-row"><span>' + esc(x.status) + "</span><strong>" + x.count + "</strong></div>").join("")}<p>Accepted order value · ${moneyIN(m.reduce((s, x) => s + Number(x.value), 0))}</p><a class="line" download="order-summary.csv" href="data:text/csv;charset=utf-8,${encodeURIComponent("Status,Orders,Accepted INR\n" + m.map((x) => [x.status, x.count, x.value].join(",")).join("\n"))}">Download summary CSV</a>`;
       } else if (area === "Partner report") {
         const partners = await api("seller/performance");
@@ -190,7 +186,10 @@ function workspace(api) {
             ? pager(offset, data.total)
             : "<p>No matching records.</p>");
       }
-      if (area === current) panel.innerHTML = html + '<p role="alert"></p>';
+      if (area === current) {
+        panel.innerHTML = html + '<p role="alert"></p>';
+        if (typeof publicLinks === "function") publicLinks(panel);
+      }
     } catch (e) {
       panel.textContent = e.message;
     }
@@ -244,6 +243,7 @@ function workspace(api) {
         await api("seller/catalog", {
           ...readBox(panel),
           id: p?.id,
+          group: p?.group,
           version: p?.version,
           image,
         });
@@ -257,10 +257,7 @@ function workspace(api) {
     }
   };
 }
-function cleanCart() {
-  for (const id in state.cart) if (!product(id)) delete state.cart[id];
-  persist();
-}
+// cleanCart moved to app.js so public pages never require operations.js.
 function customerTools(api, user, prefs, history) {
   const host = $("#buyerTools");
   if (!host) return;
@@ -271,6 +268,7 @@ function customerTools(api, user, prefs, history) {
  <p>Quotes and delivery codes still arrive by email.</p>
  <details><summary>Address book · ${addresses.length}</summary>${addresses.map((a, i) => `<div class="ops-row"><span>${esc(a.name)} · ${esc(a.street)}, ${esc(a.city)} ${esc(a.pin)}</span><button class="line" data-use="${i}">Use as default</button><button class="line" data-remove-address="${i}">Remove</button></div>`).join("")}<button class="line" data-store>Save address from delivery profile</button></details>
  </div><div class="ops-fields">${inputBox("Find an order", "findOrder", param("q"), 'placeholder="Product, reference, status or date"')}<button class="line" data-search>Search orders</button><button class="line" data-quotes>Pending quotes</button><button class="line" data-reset-orders>All orders</button></div>`;
+  if (typeof publicLinks === "function") publicLinks(host);
   if (param("tab") === "notifications") {
     const box = $("#inbox");
     box.textContent = "Loading updates…";
@@ -344,24 +342,7 @@ function customerTools(api, user, prefs, history) {
     }
   };
 }
-function publicExtras(api) {
-  const pin = $("#checkArea");
-  if (pin)
-    pin.onclick = async () => {
-      try {
-        const x = await api(
-          "coverage?pin=" + encodeURIComponent($("#areaPin").value),
-        );
-        $("#pinResult").textContent = x.covered
-          ? "We serve this PIN. Timing is confirmed with your quote."
-          : "Request a quote for a manual delivery check.";
-      } catch (e) {
-        $("#pinResult").textContent = e.message;
-      }
-    };
-}
-const pinCheck =
-  '<div class="ops-box"><label>Delivery PIN code<input id="areaPin" inputmode="numeric" maxlength="6"></label><button type="button" class="line" id="checkArea">Check coverage</button><p id="pinResult" role="status"></p></div>';
+// pinCheck and wirePinChecker live in ui.js so public pages never require operations.js.
 
 function mountAlerts(api) {
   const anchor = $("#sellerViews") || $("#partnerDeliveries");

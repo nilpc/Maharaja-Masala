@@ -1,10 +1,45 @@
 const fs = require("fs"),
-  path = require("path");
-module.exports = (app, ops, origin, prod, one, db) => {
+  path = require("path"),
+  crypto = require("node:crypto");
+
+function computeAssetVersion(root = path.join(__dirname, "public")) {
+  const hash = crypto.createHash("sha256");
+  for (const sub of ["", "images", "fonts"]) {
+    const dir = path.join(root, sub);
+    if (!fs.existsSync(dir)) continue;
+    for (const entry of fs.readdirSync(dir).sort()) {
+      const full = path.join(dir, entry);
+      const stat = fs.statSync(full);
+      if (stat.isFile()) {
+        hash.update(`${sub}/${entry}:${stat.size}:${Math.trunc(stat.mtimeMs)}\n`);
+      }
+    }
+  }
+  return hash.digest("hex").slice(0, 8);
+}
+
+function mountPages(
+  app,
+  ops,
+  origin,
+  prod,
+  one,
+  db,
+  assetVersion = computeAssetVersion(),
+) {
   const html = fs.readFileSync(
     path.join(__dirname, "public", "index.html"),
     "utf8",
   );
+  const versionedHtml = html
+    .replace(
+      /(<link[^>]+href=")((?:fonts\/)?[\w.-]+\.(?:css|woff2))(")/g,
+      `$1$2?v=${assetVersion}$3`,
+    )
+    .replace(
+      /(<script[^>]+src=")([\w.-]+\.js)(")/g,
+      `$1$2?v=${assetVersion}$3`,
+    );
   const { routes, privateRoutes } = require("./public/routes.js");
   const clean = (s) =>
     s
@@ -98,15 +133,27 @@ module.exports = (app, ops, origin, prod, one, db) => {
         ? { description: p.description, brand: "Maharaja Masala" }
         : { legalName: "Star Food Udyog" }),
     };
+    const homePreload =
+      route === "home"
+        ? '<link rel="preload" as="image" href="images/motion-poster.webp?v=' +
+          assetVersion +
+          '" media="(min-width: 761px)"><link rel="preload" as="image" href="images/mob-cover.webp?v=' +
+          assetVersion +
+          '" media="(max-width: 760px)">'
+        : "";
     if (Object.hasOwn(privateRoutes, key)) res.set("Cache-Control", "no-store");
     res
       .status(route === "missing" ? 404 : 200)
       .type("html")
       .send(
-        html
+        versionedHtml
           .replace(
             "<head>",
-            '<head><base href="/"><link rel="canonical" href="' +
+            '<head><base href="/"><meta name="mm-v" content="' +
+              assetVersion +
+              '"><link rel="preload" href="/api/catalog" as="fetch" crossorigin="anonymous">' +
+              homePreload +
+              '<link rel="canonical" href="' +
               clean(origin + "/" + (route === "missing" ? "" : key)) +
               '"><meta property="og:title" content="' +
               title +
@@ -132,4 +179,7 @@ module.exports = (app, ops, origin, prod, one, db) => {
           .replace("<body>", '<body data-start="' + route + '">'),
       );
   });
-};
+}
+
+module.exports = { mountPages, computeAssetVersion };
+

@@ -30,13 +30,49 @@ async function migrate(db) {
             p.id,
             JSON.stringify({
               ...p,
-              featured: ["turmeric", "seeds", "teja-green"].includes(p.id),
+              featured: ["turmeric", "seeds", "teja"].includes(p.id),
             }),
           ],
         );
     await db.query(
       "INSERT INTO shop_migrations(version) VALUES($1) ON CONFLICT DO NOTHING",
       [v + 1],
+    );
+  }
+  const hasV4 = (
+    await db.query("SELECT version FROM shop_migrations WHERE version=4")
+  ).rows.length;
+  if (!hasV4) {
+    for (const p of seeds)
+      await db.query(
+        "INSERT INTO shop_catalog(id,data) VALUES($1,$2) ON CONFLICT DO NOTHING",
+        [
+          p.id,
+          JSON.stringify({
+            ...p,
+            featured: ["turmeric", "seeds", "teja"].includes(p.id),
+          }),
+        ],
+      );
+    for (const p of seeds.filter((x) =>
+      ["turmeric", "chilli", "cumin"].includes(x.id),
+    ))
+      await db.query(
+        "UPDATE shop_catalog SET data = data || $2::jsonb WHERE id=$1 AND version=1",
+        [
+          p.id,
+          JSON.stringify({
+            size: p.size,
+            description: p.description,
+            ...(p.group ? { group: p.group } : {}),
+          }),
+        ],
+      );
+    await db.query(
+      "UPDATE shop_catalog SET data = data || '{\"hidden\":true,\"archived\":true}'::jsonb WHERE id IN ('teja-yellow','teja-green','dry-chilli','mix')",
+    );
+    await db.query(
+      "INSERT INTO shop_migrations(version) VALUES(4) ON CONFLICT DO NOTHING",
     );
   }
 }
@@ -74,7 +110,7 @@ function operations({
       ? seeds.map((p) => ({
           ...p,
           image: null,
-          featured: ["turmeric", "seeds", "teja-green"].includes(p.id),
+          featured: ["turmeric", "seeds", "teja"].includes(p.id),
         }))
       : (
           await rows(
@@ -269,12 +305,17 @@ function operations({
           description: text(b.description, 650, 3),
           ingredients: text(b.ingredients || "", 400),
           storage: text(b.storage || "", 350),
+          ...(typeof b.group === "string" && b.group.trim()
+            ? { group: text(b.group, 60, 1) }
+            : {}),
           featured: b.featured === true,
           hidden: b.hidden === true,
           archived: b.archived === true,
         };
       check(
-        ["Ground Spices", "Whole Spices", "Dry Chilli"].includes(data.category),
+        ["Ground Spices", "Whole Spices", "Dry Chilli", "Besan & Flours"].includes(
+          data.category,
+        ),
       );
       if (data.archived) data.hidden = true;
       let photo = null,
