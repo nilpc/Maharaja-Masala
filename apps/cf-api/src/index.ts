@@ -35,7 +35,7 @@ async function handleSeoOrHealth(ctx: ReqCtx): Promise<Response | null> {
     const payload = {
       ok: dbOk,
       service: "maharaja-masala-api",
-      runtime: "cloudflare-d1-r2",
+      runtime: env.MEDIA_BUCKET ? "cloudflare-d1-r2" : "cloudflare-d1",
       db: dbOk,
       r2: Boolean(env.MEDIA_BUCKET),
     };

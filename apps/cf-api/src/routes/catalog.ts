@@ -23,14 +23,14 @@ export async function listCatalog(
 ): Promise<CatalogProduct[]> {
   await ensureCatalogSeeded(env.DB);
   const rows = await env.DB.prepare(
-    "SELECT id, data, version, r2_key, photo_b64 FROM shop_catalog ORDER BY position ASC",
+    "SELECT id, data, version, (r2_key IS NOT NULL OR photo_b64 IS NOT NULL) AS has_photo FROM shop_catalog ORDER BY position ASC",
   ).all<Record<string, any>>();
 
   const out: CatalogProduct[] = [];
   for (const r of rows.results || []) {
     const data = parseJson<Record<string, any>>(r.data, {});
     if (!includeHidden && data.hidden === true) continue;
-    const hasUploaded = Boolean(r.r2_key || r.photo_b64);
+    const hasUploaded = Boolean(r.has_photo);
     const version = Number(r.version || 1);
     out.push({
       ...(data as any),

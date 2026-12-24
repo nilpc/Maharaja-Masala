@@ -62,19 +62,22 @@ class Client {
   }
 }
 
-test("cf-api full D1 + R2 + COD + PDF/XLSX + Range + Cron integration", async () => {
+test("cf-api full D1-only (+ optional R2) + COD + PDF/XLSX + Cron integration", async () => {
   const anon = new Client();
   const buyer = new Client();
   const seller = new Client();
   const partner = new Client();
 
-  // 1. Health check (D1 + R2 bound)
+  // 1. Health check (D1 bound, R2 optional/disabled by default)
+  let r2Enabled = false;
   {
     const { status, data } = await anon.json("GET", "/health");
     assert.equal(status, 200);
     assert.equal(data.ok, true);
     assert.equal(data.db, true);
-    assert.equal(data.r2, true);
+    assert.equal(data.r2, false);
+    assert.equal(data.runtime, "cloudflare-d1");
+    r2Enabled = Boolean(data.r2);
   }
 
   // 2. Public catalog (14 seeded SKUs, no Whole Spice Mix)
@@ -394,18 +397,24 @@ test("cf-api full D1 + R2 + COD + PDF/XLSX + Range + Cron integration", async ()
     assert.equal(xlsxBytes[3], 0x04);
   }
 
-  // 10. R2 HTTP 206 byte-range video streaming
+  // 10. Optional R2 HTTP 206 byte-range video streaming (404 when D1-only)
   {
     const media = await anon.req("GET", "/api/media/spices-film.mp4", undefined, {
       Range: "bytes=0-1023",
     });
-    assert.equal(media.status, 206);
-    assert.equal(media.headers.get("accept-ranges"), "bytes");
-    assert.match(media.headers.get("content-range") || "", /^bytes 0-1023\/\d+$/);
-    assert.equal(media.headers.get("content-type"), "video/mp4");
-    const chunk = new Uint8Array(await media.arrayBuffer());
-    assert.equal(chunk.length, 1024);
-    assert.equal(new TextDecoder().decode(chunk.slice(4, 8)), "ftyp");
+    if (r2Enabled) {
+      assert.equal(media.status, 206);
+      assert.equal(media.headers.get("accept-ranges"), "bytes");
+      assert.match(media.headers.get("content-range") || "", /^bytes 0-1023\/\d+$/);
+      assert.equal(media.headers.get("content-type"), "video/mp4");
+      const chunk = new Uint8Array(await media.arrayBuffer());
+      assert.equal(chunk.length, 1024);
+      assert.equal(new TextDecoder().decode(chunk.slice(4, 8)), "ftyp");
+    } else {
+      assert.equal(media.status, 404);
+      const err = await media.json();
+      assert.equal(err.error, "R2 media storage is not enabled.");
+    }
   }
 
   // 11. Internal cron endpoint auth + execution

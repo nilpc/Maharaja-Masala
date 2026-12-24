@@ -17,12 +17,13 @@
       "migrations_dir": "migrations"
     }
   ],
-  "r2_buckets": [
-    {
-      "binding": "MEDIA_BUCKET",
-      "bucket_name": "maharaja-masala-media"
-    }
-  ],
+  // Optional R2 Object Storage (enable later in Dashboard if you want off-DB uploads & HTTP 206 MP4 seeking):
+  // "r2_buckets": [
+  //   {
+  //     "binding": "MEDIA_BUCKET",
+  //     "bucket_name": "maharaja-masala-media"
+  //   }
+  // ],
   "vars": {
     "APP_ORIGIN": "https://maharaja-masala-web.nilpc06.workers.dev"
   }

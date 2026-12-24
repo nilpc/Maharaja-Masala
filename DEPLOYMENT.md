@@ -2,21 +2,21 @@
 
 Maharaja Masala v2 supports **two interchangeable API backends** behind the same static/edge Next.js 16 storefront (`apps/web`):
 
-1. **Recommended — 100% Cloudflare Free (`apps/cf-api`):** Workers + **D1** (SQLite) + **R2** (Object Storage + byte-range MP4 streaming) + **5-min Cron Trigger** + free internal **Service Binding** (`env.API`). Zero Docker host, zero Neon account, zero cold starts, pure-TS `%PDF-1.4` invoices/reports, and 8-sheet `.xlsx` exports.
+1. **Recommended — 100% Cloudflare Free, D1-only (`apps/cf-api`):** Workers + **D1** (SQLite) + **5-min Cron Trigger** + free internal **Service Binding** (`env.API`). **Zero credit card**, zero Docker host, zero Neon account, zero cold starts, pure-TS `%PDF-1.4` invoices/reports, and 8-sheet `.xlsx` exports. Uploaded product photos (< 1 MB) store cleanly in D1 (`photo_b64`, skipped from `GET /api/catalog` list payloads and served individually by `/api/image/:id`). Optional Cloudflare R2 can be re-enabled later without schema or route changes.
 2. **Optional — NestJS 12 Docker (`apps/api`):** Full NestJS 12 container with Swagger (`/api/docs`), PDFKit, ExcelJS, and Neon Postgres Free.
 
 ## 100% Cloudflare Free Architecture (`apps/web` + `apps/cf-api`)
 
 | Layer | Service | Free Tier Limits | Role |
 | --- | --- | --- | --- |
-| Frontend (`apps/web`) | **Next.js 16 on Cloudflare Workers Free** (`@opennextjs/cloudflare`) | 100k Worker req/day, 3 MiB gzipped Worker, **unlimited static assets** | Static/SSG storefront, Tailwind v4, edge cache, Service Binding proxy (`env.API`) |
+| Frontend (`apps/web`) | **Next.js 16 on Cloudflare Workers Free** (`@opennextjs/cloudflare`) | 100k Worker req/day, 3 MiB gzipped Worker, **unlimited static assets** | Static/SSG storefront, Tailwind v4, edge cache, hero MP4s, Service Binding proxy (`env.API`) |
 | Backend (`apps/cf-api`) | **Cloudflare Workers Free** (`maharaja-masala-api`) | 100k Worker req/day, zero cold starts | `/api/*`, OTP/Google auth, quotes, orders, COD, partner portal, seller admin, PDF/XLSX, Cron |
-| Database | **Cloudflare D1 Free** (`maharaja-masala-db`) | 5 GB SQLite storage, 5M reads/day, 100k writes/day | Users, sessions, OTP codes, orders, updates, enquiries, catalog, settings, audit, rate limits |
-| Media & Video | **Cloudflare R2 Free** (`maharaja-masala-media`) | 10 GB storage, \$0 egress | Product photo uploads (`/api/image/:id`) + hero MP4 byte-range `206` streaming (`/api/media/:name`) |
+| Database | **Cloudflare D1 Free** (`maharaja-masala-db`) | 500 MB/DB (5 GB total), 5M reads/day, 100k writes/day, 7-day Time Travel | Users, sessions, OTP codes, orders, updates, enquiries, catalog + uploaded photos (`photo_b64`), settings, audit, rate limits |
 | Scheduler | **Cloudflare Cron Trigger** (`*/5 * * * *`) | Built into `apps/cf-api` | Quote-expiry reminders, pending Resend retries, `shop_limits` bucket cleanup |
 | Transactional Email | **Resend Free** (optional) | 3,000 emails/mo, 100/day | Login OTP, 2FA settlement/refund codes, order notifications |
+| Object Storage | **Cloudflare R2 Free** (optional upgrade) | 10 GB storage, \$0 egress | Uncomment `r2_buckets` later for off-DB uploads & HTTP `206` MP4 byte-range seeking (`/api/media/:name`) |
 
-## Free-Tier Efficiency Optimizations Built Into `apps/web`
+## Free-Tier Efficiency Optimizations Built Into `apps/web` & `apps/cf-api`
 
 1. **Pure Static / SSG Storefront Routes (0 SSR DB/API Hits):**
    - `RootLayout`, `/`, `/our-story`, all **14** `/products/[id]` SKU pages, all **12** `/recipes/[id]` pages, `/contact`, `/bulk`, `/guide`, `/quality`, `/faq`, `/shipping`, `/privacy`, `/terms`, and portal shells prerender at build time using `@maharaja/shared` `SEED_PRODUCTS`.
@@ -24,23 +24,25 @@ Maharaja Masala v2 supports **two interchangeable API backends** behind the same
    - Uses `staticAssetsIncrementalCache` + `enableCacheInterception: true` so prerendered HTML/RSC payloads serve straight out of Cloudflare's free `ASSETS` binding (< 2 ms CPU, zero KV or R2 reads).
 3. **Zero-Worker-Hit Static Assets (`apps/web/public/_headers`):**
    - `/_next/static/*` and `/fonts/*` serve immutable (`max-age=31536000`). `/images/*` cache for 7 days + 30-day stale-while-revalidate.
-4. **CDN HTML Caching + Trimmed Prefetching:**
+4. **CDN HTML Caching + Lean D1 Catalog Query:**
    - Public pages emit `Cache-Control: public, max-age=0, s-maxage=3600, stale-while-revalidate=86400`; private portals and `/api/*` are never publicly cached. `prefetch={false}` trims unnecessary RSC prefetches.
+   - `listCatalog()` selects `(r2_key IS NOT NULL OR photo_b64 IS NOT NULL) AS has_photo` instead of transferring base64 photo blobs during `GET /api/catalog`, keeping D1 row payloads tiny.
 5. **Internal Service Binding Proxy (`apps/web/src/lib/proxy.ts`):**
-   - When `env.API` is bound (`apps/web/wrangler.jsonc`), `/api/*`, `/health`, and `/sitemap.xml` call `maharaja-masala-api` directly inside Cloudflare's network (zero public round-trip, streaming body, preserved `Content-Length`/`Content-Range` for `206` video seeks).
-   - Edge-caches clean cookie-free `GET /api/catalog` responses (`s-maxage=120, stale-while-revalidate=600`).
-   - Falls back to `API_INTERNAL_URL` (for Node/NestJS local or Docker deployments) or standalone seed mode if neither is configured.
+   - When `env.API` is bound (`apps/web/wrangler.jsonc`) and `API_INTERNAL_URL` is blank, `/api/*`, `/health`, and `/sitemap.xml` call `maharaja-masala-api` directly inside Cloudflare's network (zero public round-trip, streaming body, edge-caches clean cookie-free `GET /api/catalog` for `s-maxage=120`).
+   - Explicit `API_INTERNAL_URL` takes precedence for Node/NestJS local or Docker deployments, and standalone seed mode works when neither is configured.
 
-## 1. Deploy 100% Cloudflare Free (`apps/cf-api` → `apps/web`)
+## 1. Deploy 100% Cloudflare Free — D1-Only (`apps/cf-api` → `apps/web`)
 
-### One-Time Cloudflare Prerequisites
-1. Enable **R2** once in the Cloudflare Dashboard (*Storage & Databases → R2*).
-2. Ensure your `CLOUDFLARE_API_TOKEN` has:
-   - `Account → Workers Scripts → Edit`
-   - `Account → D1 → Edit`
-   - `Account → Workers R2 Storage → Edit`
+### One-Time Cloudflare Custom API Token (No Credit Card Required)
+Create a **Custom Token** at `https://dash.cloudflare.com/profile/api-tokens` *(do NOT use the "Edit Cloudflare Workers" template — it omits D1)*:
+- `Account` → `Workers Scripts` → `Edit`
+- `Account` → `D1` → `Edit`
+- `Account` → `Account Settings` → `Read`
+- `User` → `User Details` → `Read` *(optional)*
 
-### Provision D1, R2, Secrets & Deploy `maharaja-masala-api`
+Set **Account Resources** to `Include` → your account.
+
+### Provision D1, Secrets & Deploy `maharaja-masala-api`
 
 Deploy **`maharaja-masala-api` FIRST** so the Service Binding target exists when `apps/web` deploys:
 
@@ -51,12 +53,7 @@ npx wrangler d1 create maharaja-masala-db
 # 2. Apply SQLite schema migration
 npm -w @maharaja/cf-api run migrate:remote
 
-# 3. Create R2 bucket and upload fast-start hero films (enables HTTP 206 seeking)
-npx wrangler r2 bucket create maharaja-masala-media
-npx wrangler r2 object put maharaja-masala-media/media/spices-film.mp4 --file public/images/spices-film.mp4 --content-type video/mp4 --remote
-npx wrangler r2 object put maharaja-masala-media/media/spices-mobile.mp4 --file public/images/spices-mobile.mp4 --content-type video/mp4 --remote
-
-# 4. Set production secrets (never commit these!)
+# 3. Set production secrets (never commit these!)
 cd apps/cf-api
 npx wrangler secret put AUTH_SECRET          # random 32+ chars
 npx wrangler secret put CRON_SECRET          # separate random 32+ chars
@@ -67,7 +64,7 @@ npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put SELLER_GOOGLE_SUB
 cd ../..
 
-# 5. Deploy API Worker + 5-min Cron Trigger
+# 4. Deploy API Worker + 5-min Cron Trigger
 npm -w @maharaja/cf-api run deploy
 ```
 
@@ -81,16 +78,20 @@ npm -w @maharaja/web run cf:deploy
 ```
 
 Verify live endpoints:
-- `GET https://<web-domain>/health` → `{ "ok": true, "db": true, "r2": true, ... }`
+- `GET https://<web-domain>/health` → `{ "ok": true, "runtime": "cloudflare-d1", "db": true, "r2": false }`
 - `GET https://<web-domain>/api/catalog` → 14 active SKUs
-- `GET https://<web-domain>/api/media/spices-film.mp4` with `Range: bytes=0-1023` → `206 Partial Content`
 
-## 2. Local Testing (D1 + R2 + Dual Workers)
+### Optional R2 Upgrade Later
+If you later enable R2 in the Cloudflare Dashboard (*Storage & Databases → R2*, requires a payment method even for the free tier) and add `Account → Workers R2 Storage → Edit` to your API token:
+1. Run `npx wrangler r2 bucket create maharaja-masala-media`.
+2. Uncomment `"r2_buckets"` in [`apps/cf-api/wrangler.jsonc`](file:///home/antigravity/nilpc/Maharaja-Masala/apps/cf-api/wrangler.jsonc).
+3. Upload `spices-film.mp4` and `spices-mobile.mp4` to `media/` with `--content-type video/mp4 --remote` for HTTP `206` byte-range seeking on `/api/media/:name`, then redeploy `apps/cf-api`.
+
+## 2. Local Testing (D1 + Dual Workers)
 
 ```bash
-# Apply local D1 migration and seed local R2 with the hero MP4
+# Apply local D1 migration
 npm -w @maharaja/cf-api run migrate:local
-npx --prefix apps/cf-api wrangler r2 object put maharaja-masala-media/media/spices-film.mp4 --file public/images/spices-film.mp4 --content-type video/mp4 --local
 
 # Run cf-api integration tests against local Wrangler dev (with local-only .dev.vars)
 npm -w @maharaja/cf-api run test
