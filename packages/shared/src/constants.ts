@@ -141,12 +141,12 @@ export const HERO_SLIDES: ReadonlyArray<[string, string, string]> = [
   [
     "A fragrant",
     "tadka.",
-    "Cumin, fenugreek, fennel, mustard seeds and Maharaja Besan.",
+    "Whole cumin, fenugreek, fennel and mustard seeds for daily tempering.",
   ],
   [
     "Turn up",
     "the heat.",
-    "Whole Dry Chilli Teja in 100 g and 10 kg packs, plus 5 kg Guntur chilli.",
+    "Dry Chilli Teja, 5 kg Guntur chilli powder and 1 kg Maharaja Besan.",
   ],
 ];
 

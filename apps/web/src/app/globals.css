@@ -523,7 +523,11 @@
   .banner::after {
     content: "";
     z-index: -1;
-    background: linear-gradient(90deg, #140702db, #16080185 30%, transparent 61%);
+    background: linear-gradient(90deg, #140702e6 0%, #16080196 29%, transparent 56%);
+  }
+
+  .hero-copy-enter {
+    animation: heroCopyIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .hero .wrap {
@@ -552,7 +556,7 @@
   }
 
   .hero video {
-    object-position: 65% center;
+    object-position: 58% center;
   }
 
   .cta,
@@ -2092,6 +2096,13 @@
   }
 }
 
+@keyframes heroCopyIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
 @media (max-width: 1050px) {
   .site-header nav {
     display: none;
@@ -2163,7 +2174,7 @@
     width: 100%;
     height: auto;
     aspect-ratio: 1.55;
-    object-position: 70% center;
+    object-position: 50% center;
     display: block;
   }
   .hero::after {
