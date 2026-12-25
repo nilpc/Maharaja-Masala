@@ -56,5 +56,5 @@ export function productImageUrl(
   large = false,
 ): string {
   if (product.image) return product.image;
-  return `/images/${product.id}${large ? 1080 : 480}.webp?v=2`;
+  return `/images/${product.id}${large ? 1080 : 480}.webp?v=3`;
 }

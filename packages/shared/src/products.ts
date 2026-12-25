@@ -69,10 +69,10 @@ export const SEED_PRODUCTS: CatalogProduct[] = [
     id: "seeds",
     group: "seeds",
     name: "Cumin Seeds",
-    size: "Weight on request",
+    size: "₹10 pack",
     category: "Whole Spices",
     description:
-      "Whole Jeera seeds to bloom in hot oil or ghee for a fragrant tempering base.",
+      "Whole Jeera seeds in a ₹10 pouch. Bloom in hot oil or ghee for a fragrant tempering base.",
     featured: true,
   },
   {

@@ -186,8 +186,8 @@ export default function HomePage() {
         <details>
           <summary>Which packs can I order?</summary>
           <p>
-            Pack sizes range from ₹10 sachets and 100 g packs up to 10 kg trade
-            bags. Ask the seller for sizes marked on request.
+            Pack sizes range from ₹10 and ₹20 pouches and 100 g packs up to 1 kg,
+            5 kg and 10 kg trade bags.
           </p>
         </details>
         <details>

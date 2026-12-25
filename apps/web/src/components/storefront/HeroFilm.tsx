@@ -20,7 +20,7 @@ export function HeroFilm() {
   const [scene, setScene] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [fills, setFills] = useState([0, 0, 0]);
-  const [poster, setPoster] = useState("/images/motion-poster.webp?v=3");
+  const [poster, setPoster] = useState("/images/motion-poster.webp?v=4");
 
   useEffect(() => {
     disposedRef.current = false;
@@ -37,12 +37,12 @@ export function HeroFilm() {
 
     const applyPosterAndSrc = (shouldLoad: boolean) => {
       const nextPoster = phone.matches
-        ? "/images/mob-cover.webp?v=3"
-        : "/images/motion-poster.webp?v=3";
+        ? "/images/mob-cover.webp?v=4"
+        : "/images/motion-poster.webp?v=4";
       setPoster(nextPoster);
       const nextSrc = phone.matches
-        ? "/images/spices-mobile.mp4?v=3"
-        : "/images/spices-film.mp4?v=3";
+        ? "/images/spices-mobile.mp4?v=4"
+        : "/images/spices-film.mp4?v=4";
       if ((shouldLoad || activeSrcRef.current) && activeSrcRef.current !== nextSrc) {
         if (blobEntryRef.current && blobEntryRef.current.src !== nextSrc) {
           URL.revokeObjectURL(blobEntryRef.current.url);
@@ -117,8 +117,8 @@ export function HeroFilm() {
     if (!activeSrcRef.current) {
       const nextSrc =
         window.innerWidth <= 760
-          ? "/images/spices-mobile.mp4?v=3"
-          : "/images/spices-film.mp4?v=3";
+          ? "/images/spices-mobile.mp4?v=4"
+          : "/images/spices-film.mp4?v=4";
       activeSrcRef.current = nextSrc;
       v.src = nextSrc;
     }
@@ -187,8 +187,8 @@ export function HeroFilm() {
     const src =
       activeSrcRef.current ||
       (window.innerWidth <= 760
-        ? "/images/spices-mobile.mp4?v=3"
-        : "/images/spices-film.mp4?v=3");
+        ? "/images/spices-mobile.mp4?v=4"
+        : "/images/spices-film.mp4?v=4");
     if (!activeSrcRef.current) {
       activeSrcRef.current = src;
     }
