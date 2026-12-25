@@ -5,7 +5,7 @@ import {
   OnModuleInit,
 } from "@nestjs/common";
 import { createHmac } from "node:crypto";
-import { todayInIndia } from "@maharaja/shared";
+import { isPhoneAccountEmail, todayInIndia } from "@maharaja/shared";
 import { AppConfigService } from "./config.service";
 import { DatabaseService } from "./database.service";
 import {
@@ -178,6 +178,7 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
           " (valid for 30 minutes). Only share at handover. Never share a login code.";
       }
       if (
+        !isPhoneAccountEmail(pending.email) &&
         !obsoleteOffer &&
         (!handover ||
           (pending.challenge &&

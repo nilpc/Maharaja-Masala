@@ -134,6 +134,47 @@ export async function publicUser(
   };
 }
 
+export async function issueCustomerSession(
+  ctx: ReqCtx,
+  customerId: string,
+  maxAgeDays = 30,
+  googleLogin = false,
+): Promise<{ cookie: string; digest: string }> {
+  const sessionToken = randomTokenHex(32);
+  const sessionDigest = await sha256Hex(sessionToken);
+  const oldDigest = ctx.cookies.shop ? await sha256Hex(ctx.cookies.shop) : "";
+  const nowIso = new Date().toISOString();
+  const expiresIso = new Date(
+    Date.now() + maxAgeDays * 86_400_000,
+  ).toISOString();
+  const deviceLabel = String(
+    ctx.req.headers.get("user-agent") || "Unknown device",
+  ).slice(0, 180);
+
+  await ctx.env.DB.batch([
+    ctx.env.DB.prepare(
+      "DELETE FROM shop_sessions WHERE expires <= ?1 OR digest = ?2",
+    ).bind(nowIso, oldDigest),
+    ctx.env.DB.prepare(
+      `INSERT INTO shop_sessions(digest, customer, expires, seen, started, google_login, device_id, device)
+       VALUES(?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7)`,
+    ).bind(
+      sessionDigest,
+      customerId,
+      expiresIso,
+      nowIso,
+      googleLogin ? 1 : 0,
+      crypto.randomUUID(),
+      deviceLabel,
+    ),
+  ]);
+
+  return {
+    cookie: buildCookie(ctx.req, "shop", sessionToken, maxAgeDays * 86_400),
+    digest: sessionDigest,
+  };
+}
+
 async function createSessionForUser(
   ctx: ReqCtx,
   email: string,
@@ -155,32 +196,12 @@ async function createSessionForUser(
 
   check(inserted, "Please sign in by email.", 403);
 
-  const sessionToken = randomTokenHex(32);
-  const sessionDigest = await sha256Hex(sessionToken);
-  const oldDigest = ctx.cookies.shop ? await sha256Hex(ctx.cookies.shop) : "";
-  const nowIso = new Date().toISOString();
-  const expiresIso = new Date(Date.now() + 14 * 86_400_000).toISOString();
-  const deviceLabel = String(
-    ctx.req.headers.get("user-agent") || "Unknown device",
-  ).slice(0, 180);
-
-  await ctx.env.DB.batch([
-    ctx.env.DB.prepare(
-      "DELETE FROM shop_sessions WHERE expires <= ?1 OR digest = ?2",
-    ).bind(nowIso, oldDigest),
-    ctx.env.DB.prepare(
-      `INSERT INTO shop_sessions(digest, customer, expires, seen, started, google_login, device_id, device)
-       VALUES(?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7)`,
-    ).bind(
-      sessionDigest,
-      String(inserted.id),
-      expiresIso,
-      nowIso,
-      sub ? 1 : 0,
-      crypto.randomUUID(),
-      deviceLabel,
-    ),
-  ]);
+  const { cookie, digest: sessionDigest } = await issueCustomerSession(
+    ctx,
+    String(inserted.id),
+    14,
+    Boolean(sub),
+  );
 
   const userObj: ShopUserRow = {
     id: String(inserted.id),
@@ -197,7 +218,7 @@ async function createSessionForUser(
     {
       setCookies: [
         ...extraClearCookies,
-        buildCookie(ctx.req, "shop", sessionToken, 14 * 86_400),
+        cookie,
       ],
     },
   );

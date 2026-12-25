@@ -7,9 +7,11 @@ import {
   ENQUIRY_STAGES,
   ORDER_STATUSES,
   PRODUCT_CATEGORIES,
+  formatAccountLabel,
   formatDateIN,
   formatDeliveryDates,
   formatMoneyIN,
+  isPhoneAccountEmail,
   orderRef,
   todayInIndia,
   type AuditRecord,
@@ -82,6 +84,15 @@ export function AdminClient() {
   const [cashRef, setCashRef] = useState("");
   const [approvalCode, setApprovalCode] = useState("");
 
+  // Hybrid phone-management state
+  const [callPrice, setCallPrice] = useState("");
+  const [callTracking, setCallTracking] = useState("");
+  const [callNote, setCallNote] = useState("");
+  const [callPreset, setCallPreset] = useState(
+    "Small order not serviceable in this area",
+  );
+  const [callBusy, setCallBusy] = useState(false);
+
   // Other views
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [pinsText, setPinsText] = useState("");
@@ -135,6 +146,10 @@ export function AdminClient() {
     setDeliveryRef(selectedOrder.manual_shipment?.reference || "");
     setCashRef("");
     setApprovalCode("");
+    setCallPrice(selectedOrder.price ? String(selectedOrder.price) : "");
+    setCallTracking(selectedOrder.tracking || "");
+    setCallNote("");
+    setCallPreset("Small order not serviceable in this area");
   }, [selectedOrder?.id, selectedOrder?.revision]);
 
   const loadOrders = useCallback(
@@ -294,6 +309,36 @@ export function AdminClient() {
       await loadOrders(orderOffset);
     } catch (err: any) {
       setError(err.message || "Could not update order.");
+    }
+  };
+
+  const runCallAction = async (
+    action:
+      | "declineUnserviceable"
+      | "confirmByCall"
+      | "dispatchByCall"
+      | "deliverByCall",
+    extra: Record<string, unknown>,
+    successMsg: string,
+  ) => {
+    if (!selectedOrder || callBusy) return;
+    setError("");
+    setInfo("");
+    setCallBusy(true);
+    try {
+      await apiFetch("seller/call-action", {
+        id: selectedOrder.id,
+        revision: selectedOrder.revision,
+        action,
+        ...extra,
+      });
+      setCallNote("");
+      showToast(successMsg);
+      await loadOrders(orderOffset);
+    } catch (err: any) {
+      setError(err.message || "Could not apply phone update.");
+    } finally {
+      setCallBusy(false);
     }
   };
 
@@ -513,7 +558,7 @@ export function AdminClient() {
             <input
               type="search"
               aria-label="Search orders"
-              placeholder="Search ref, email, city or spice"
+              placeholder="Search ref, mobile, name, city or spice"
               value={searchQ}
               onChange={(e) => setSearchQ(e.target.value)}
             />
@@ -554,8 +599,23 @@ export function AdminClient() {
                 }}
               >
                 <span>
-                  <b>{orderRef(o.id)}</b> · {o.contact?.name || o.email} ·{" "}
+                  <b>{orderRef(o.id)}</b> · {o.contact?.name || o.email}
+                  {o.contact?.phone ? ` · ${o.contact.phone}` : ""} ·{" "}
                   {o.contact?.city}
+                  {isPhoneAccountEmail(o.email) && (
+                    <span
+                      style={{
+                        marginLeft: 6,
+                        fontSize: 11,
+                        padding: "1px 6px",
+                        borderRadius: 999,
+                        border: "1px solid var(--edge)",
+                        color: "var(--muted)",
+                      }}
+                    >
+                      Phone
+                    </span>
+                  )}
                 </span>
                 <span>
                   {o.price ? `${formatMoneyIN(o.price)} · ` : ""}
@@ -586,11 +646,51 @@ export function AdminClient() {
               </div>
 
               <form id="os-edit" onSubmit={saveOrderUpdate}>
-                <p style={{ marginTop: 0, color: "var(--muted)" }}>
-                  {selectedOrder.contact?.name} ({selectedOrder.email}) ·{" "}
-                  {selectedOrder.contact?.phone} · {selectedOrder.contact?.street},{" "}
-                  {selectedOrder.contact?.city} {selectedOrder.contact?.pin}
-                </p>
+                {(() => {
+                  const digits = String(
+                    selectedOrder.contact?.phone || "",
+                  ).replace(/\D/g, "");
+                  const waText = encodeURIComponent(
+                    `Namaste ${selectedOrder.contact?.name || ""}, regarding your Maharaja Masala request ${orderRef(selectedOrder.id)}.`,
+                  );
+                  return (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        gap: 10,
+                        marginBottom: 12,
+                      }}
+                    >
+                      <p style={{ margin: 0, color: "var(--muted)" }}>
+                        {selectedOrder.contact?.name} (
+                        {formatAccountLabel(
+                          selectedOrder.email,
+                          selectedOrder.contact?.phone,
+                        )}
+                        ) · {selectedOrder.contact?.street},{" "}
+                        {selectedOrder.contact?.city}{" "}
+                        {selectedOrder.contact?.pin}
+                      </p>
+                      {digits.length === 10 && (
+                        <div className="pair" style={{ gap: 8 }}>
+                          <a className="line" href={`tel:+91${digits}`}>
+                            Call +91 {digits}
+                          </a>
+                          <a
+                            className="line"
+                            href={`https://wa.me/91${digits}?text=${waText}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            WhatsApp
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div className="inline">
                   <label>
@@ -745,6 +845,220 @@ export function AdminClient() {
                   Save order update
                 </button>
               </form>
+
+              {["Received", "Reviewing", "Priced", "Confirmed", "Dispatched"].includes(
+                selectedOrder.status,
+              ) &&
+                !selectedOrder.manual_shipment &&
+                selectedOrder.cancellation !== "Requested" && (
+                  <div className="ops-box">
+                    <h3>Manage by phone call (Hybrid)</h3>
+                    <p style={{ marginTop: 0, fontSize: 14, color: "var(--muted)" }}>
+                      Use these controls after speaking with the customer on the
+                      phone — or keep using the itemized online quote &amp;
+                      partner OTP workflow above.
+                    </p>
+
+                    {["Received", "Reviewing", "Priced"].includes(
+                      selectedOrder.status,
+                    ) && (
+                      <div style={{ display: "grid", gap: 14 }}>
+                        <div className="inline">
+                          <label>
+                            Agreed total (₹)
+                            <input
+                              type="number"
+                              min={1}
+                              max={999999999}
+                              placeholder="e.g. 650"
+                              value={callPrice}
+                              onChange={(e) => setCallPrice(e.target.value)}
+                            />
+                          </label>
+                          <label>
+                            Call note (reason / agreed terms)
+                            <input
+                              type="text"
+                              maxLength={500}
+                              placeholder="e.g. Confirmed rate & tomorrow morning delivery"
+                              value={callNote}
+                              onChange={(e) => setCallNote(e.target.value)}
+                            />
+                          </label>
+                        </div>
+                        <div className="pair" style={{ flexWrap: "wrap", gap: 10 }}>
+                          <button
+                            type="button"
+                            className="cta"
+                            disabled={callBusy}
+                            onClick={() => {
+                              const p = Number(callPrice);
+                              if (!Number.isSafeInteger(p) || p <= 0) {
+                                setError("Enter the agreed total in whole rupees.");
+                                return;
+                              }
+                              const note = callNote.trim() || "Confirmed by phone call";
+                              void runCallAction(
+                                "confirmByCall",
+                                { price: p, note },
+                                "Order confirmed by call.",
+                              );
+                            }}
+                          >
+                            Confirm order by call
+                          </button>
+                        </div>
+
+                        <div
+                          style={{
+                            borderTop: "1px solid var(--edge)",
+                            paddingTop: 12,
+                            display: "grid",
+                            gap: 10,
+                          }}
+                        >
+                          <label>
+                            Unserviceable / decline reason
+                            <select
+                              value={callPreset}
+                              onChange={(e) => setCallPreset(e.target.value)}
+                            >
+                              <option value="Small order not serviceable in this area">
+                                Small order not serviceable in this area
+                              </option>
+                              <option value="Below minimum delivery volume for this PIN">
+                                Below minimum delivery volume for this PIN
+                              </option>
+                              <option value="Customer cancelled over phone call">
+                                Customer cancelled over phone call
+                              </option>
+                              <option value="Custom note">Custom note (uses call note above)</option>
+                            </select>
+                          </label>
+                          <div className="pair">
+                            <button
+                              type="button"
+                              className="line"
+                              disabled={callBusy}
+                              onClick={() => {
+                                const reason =
+                                  callPreset === "Custom note"
+                                    ? callNote.trim()
+                                    : callNote.trim()
+                                      ? `${callPreset} — ${callNote.trim()}`
+                                      : callPreset;
+                                if (reason.length < 5) {
+                                  setError("Enter a clear reason before declining.");
+                                  return;
+                                }
+                                requestConfirm({
+                                  title: "Mark order not serviceable / decline?",
+                                  message: `Close ${orderRef(selectedOrder.id)} as Cancelled: "${reason}"`,
+                                  confirmLabel: "Decline order",
+                                  onConfirm: () => {
+                                    void runCallAction(
+                                      "declineUnserviceable",
+                                      { note: reason },
+                                      "Order closed as not serviceable.",
+                                    );
+                                  },
+                                });
+                              }}
+                            >
+                              Mark not serviceable / Decline
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {selectedOrder.status === "Confirmed" && (
+                      <div style={{ display: "grid", gap: 12 }}>
+                        <div className="inline">
+                          <label>
+                            Driver / van note (optional)
+                            <input
+                              type="text"
+                              maxLength={150}
+                              placeholder="e.g. Silchar van #2"
+                              value={callTracking}
+                              onChange={(e) => setCallTracking(e.target.value)}
+                            />
+                          </label>
+                          <label>
+                            Dispatch call note
+                            <input
+                              type="text"
+                              maxLength={500}
+                              placeholder="e.g. Customer informed, leaving now"
+                              value={callNote}
+                              onChange={(e) => setCallNote(e.target.value)}
+                            />
+                          </label>
+                        </div>
+                        <div className="pair">
+                          <button
+                            type="button"
+                            className="cta"
+                            disabled={callBusy}
+                            onClick={() =>
+                              void runCallAction(
+                                "dispatchByCall",
+                                {
+                                  tracking: callTracking.trim(),
+                                  note: callNote.trim() || "Dispatched directly by seller",
+                                },
+                                "Order marked Dispatched.",
+                              )
+                            }
+                          >
+                            Mark Dispatched by call
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {selectedOrder.status === "Dispatched" && (
+                      <div style={{ display: "grid", gap: 12 }}>
+                        <label>
+                          Handover &amp; cash note ({formatMoneyIN(selectedOrder.price)})
+                          <input
+                            type="text"
+                            maxLength={500}
+                            placeholder="e.g. Handed to customer, full cash received"
+                            value={callNote}
+                            onChange={(e) => setCallNote(e.target.value)}
+                          />
+                        </label>
+                        <div className="pair">
+                          <button
+                            type="button"
+                            className="cta"
+                            disabled={callBusy}
+                            onClick={() => {
+                              const note =
+                                callNote.trim() || "Full cash collected at handover";
+                              requestConfirm({
+                                title: "Mark Delivered & Cash Collected?",
+                                message: `Confirm ${formatMoneyIN(selectedOrder.price)} collected in cash for ${orderRef(selectedOrder.id)}.`,
+                                confirmLabel: "Confirm delivered",
+                                onConfirm: () => {
+                                  void runCallAction(
+                                    "deliverByCall",
+                                    { note },
+                                    "Order marked Delivered and cash collected.",
+                                  );
+                                },
+                              });
+                            }}
+                          >
+                            Mark Delivered &amp; Cash Collected
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
               {["Confirmed", "Dispatched", "Delivered", "Closed"].includes(
                 selectedOrder.status,

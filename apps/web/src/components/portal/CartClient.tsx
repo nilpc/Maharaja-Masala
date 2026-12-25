@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { formatAccountLabel } from "@maharaja/shared";
 import { useStore } from "@/context/StoreContext";
 import { apiFetch, productImageUrl } from "@/lib/api";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
@@ -13,7 +14,15 @@ const PENDING_KEY = "mmCheckoutReq";
 
 export function CartClient() {
   const router = useRouter();
-  const { products, cart, setCartQty, clearCart, session, showToast } = useStore();
+  const {
+    products,
+    cart,
+    setCartQty,
+    clearCart,
+    session,
+    refreshSession,
+    showToast,
+  } = useStore();
   const items = products.filter((p) => (cart[p.id] || 0) > 0);
 
   const [name, setName] = useState("");
@@ -36,21 +45,22 @@ export function CartClient() {
 
   const placeOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!session?.user || busy) return;
+    if (session === null || busy) return;
     setError("");
     setBusy(true);
 
+    const signedIn = Boolean(session.user);
     const payload = {
       name: name.trim(),
       phone: phone.trim(),
       street: street.trim(),
       city: city.trim(),
       pin: pin.trim(),
-      email: session.user.email,
+      ...(signedIn && session.user ? { email: session.user.email } : {}),
       items: items.map((p) => ({ id: p.id, qty: cart[p.id] })),
     };
 
-    const snapshot = JSON.stringify(payload);
+    const snapshot = JSON.stringify({ signedIn, ...payload });
     let requestId: string;
     try {
       const saved = JSON.parse(window.sessionStorage.getItem(PENDING_KEY) || "null");
@@ -68,15 +78,23 @@ export function CartClient() {
     }
 
     try {
-      const res = await apiFetch<{ id: string }>("orders", {
+      const endpoint = signedIn ? "orders" : "orders/guest";
+      const res = await apiFetch<{ id: string; guestAccount?: boolean }>(endpoint, {
         ...payload,
         requestId,
       });
       try {
         window.sessionStorage.removeItem(PENDING_KEY);
       } catch {}
+      if (!signedIn) {
+        await refreshSession();
+      }
       clearCart();
-      showToast("Quote request submitted.");
+      showToast(
+        signedIn
+          ? "Quote request submitted."
+          : "Order request submitted. Your details are saved for next time.",
+      );
       router.push(`/account?open=${encodeURIComponent(res.id)}`);
     } catch (err: any) {
       setError(err.message || "Could not submit request. Please try again.");
@@ -127,12 +145,14 @@ export function CartClient() {
             </div>
           ))}
           <p style={{ color: "var(--muted)" }}>
-            Requesting a quote is free. The seller confirms pricing, freight and
-            delivery window before you accept. Payment is cash on delivery only.
+            Requesting a quote is free and requires a valid mobile number. Not
+            all small orders are serviceable in every area — Star Food Udyog may
+            call you to confirm availability, total and delivery. Cash on delivery
+            only.
           </p>
         </div>
 
-        <div>
+        <div style={{ display: "grid", gap: 20 }}>
           {session === null ? (
             <div className="ops-box" style={{ marginTop: 0 }}>
               <h2>Checking sign-in…</h2>
@@ -140,89 +160,136 @@ export function CartClient() {
                 Verifying your session before checkout.
               </p>
             </div>
-          ) : !session.user ? (
-            <AuthBox />
           ) : (
-            <form id="place" className="ops-box" style={{ marginTop: 0 }} onSubmit={placeOrder}>
-              <h2>Delivery details</h2>
-              <p style={{ marginTop: 4, color: "var(--muted)" }}>
-                Signed in as {session.user.email}
-              </p>
-              <label>
-                Full name or business
-                <input
-                  name="name"
-                  required
-                  minLength={2}
-                  maxLength={80}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </label>
-              <label>
-                10-digit Indian mobile number
-                <input
-                  name="phone"
-                  type="tel"
-                  inputMode="numeric"
-                  required
-                  pattern="[6-9]\d{9}"
-                  maxLength={10}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
-              </label>
-              <label>
-                Street address
-                <input
-                  name="street"
-                  required
-                  minLength={2}
-                  maxLength={180}
-                  value={street}
-                  onChange={(e) => setStreet(e.target.value)}
-                />
-              </label>
-              <div className="inline">
+            <>
+              <form
+                id="place"
+                className="ops-box"
+                style={{ marginTop: 0 }}
+                onSubmit={placeOrder}
+              >
+                <h2>Delivery &amp; mobile details</h2>
+                {session.user ? (
+                  <p style={{ marginTop: 4, color: "var(--muted)" }}>
+                    Signed in as{" "}
+                    {formatAccountLabel(
+                      session.user.email,
+                      session.user.profile?.phone,
+                    )}
+                  </p>
+                ) : (
+                  <p style={{ marginTop: 4, color: "var(--muted)", fontSize: 14 }}>
+                    No sign-in required. Enter your 10-digit mobile number so our
+                    team can call to confirm area serviceability, rate and
+                    delivery. Your details will be saved to an account
+                    automatically for future orders.
+                  </p>
+                )}
                 <label>
-                  City
+                  Full name or business
                   <input
-                    name="city"
+                    name="name"
                     required
                     minLength={2}
                     maxLength={80}
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
+                    autoComplete="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
                   />
                 </label>
                 <label>
-                  PIN code
+                  10-digit Indian mobile number
                   <input
-                    name="pin"
-                    type="text"
+                    name="phone"
+                    type="tel"
                     inputMode="numeric"
                     required
-                    pattern="[1-9]\d{5}"
-                    maxLength={6}
-                    value={pin}
-                    onChange={(e) => setPin(e.target.value)}
+                    pattern="[6-9]\d{9}"
+                    maxLength={10}
+                    autoComplete="tel-national"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
                   />
                 </label>
-              </div>
-              <button
-                type="submit"
-                className="cta"
-                disabled={busy}
-                style={{ marginTop: 18, width: "100%" }}
-              >
-                {busy ? "Submitting…" : "Submit quote request →"}
-              </button>
-              {error && (
-                <p role="alert" className="pin-no" style={{ marginBottom: 0 }}>
-                  {error}
-                </p>
+                <label>
+                  Street address
+                  <input
+                    name="street"
+                    required
+                    minLength={2}
+                    maxLength={180}
+                    autoComplete="street-address"
+                    value={street}
+                    onChange={(e) => setStreet(e.target.value)}
+                  />
+                </label>
+                <div className="inline">
+                  <label>
+                    City
+                    <input
+                      name="city"
+                      required
+                      minLength={2}
+                      maxLength={80}
+                      autoComplete="address-level2"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    PIN code
+                    <input
+                      name="pin"
+                      type="text"
+                      inputMode="numeric"
+                      required
+                      pattern="[1-9]\d{5}"
+                      maxLength={6}
+                      autoComplete="postal-code"
+                      value={pin}
+                      onChange={(e) => setPin(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <button
+                  type="submit"
+                  className="cta"
+                  disabled={busy}
+                  style={{ marginTop: 18, width: "100%" }}
+                >
+                  {busy
+                    ? "Submitting…"
+                    : session.user
+                      ? "Submit quote request →"
+                      : "Place order request with mobile →"}
+                </button>
+                {error && (
+                  <p role="alert" className="pin-no" style={{ marginBottom: 0 }}>
+                    {error}
+                  </p>
+                )}
+              </form>
+
+              {!session.user && (
+                <div>
+                  <p
+                    style={{
+                      margin: "0 0 10px",
+                      fontSize: 14,
+                      color: "var(--muted)",
+                    }}
+                  >
+                    Optional: sign in to ask queries online or sync orders across
+                    devices.{" "}
+                    <Link href="/contact" className="line" prefetch={false}>
+                      Just have a question without sharing your mobile number?
+                      Ask a query online →
+                    </Link>
+                  </p>
+                  <AuthBox />
+                </div>
               )}
-            </form>
+            </>
           )}
         </div>
       </div>

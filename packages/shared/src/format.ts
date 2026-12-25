@@ -71,3 +71,23 @@ export function variantsOf<T extends Pick<CatalogProduct, "id" | "group">>(
   const found = all.filter((x) => groupKey(x) === k);
   return found.length ? found : [p];
 }
+
+export const PHONE_ACCOUNT_DOMAIN = "@guest.maharajamasala.local";
+
+export function isPhoneAccountEmail(email?: string | null): boolean {
+  return Boolean(email && email.toLowerCase().endsWith(PHONE_ACCOUNT_DOMAIN));
+}
+
+export function formatAccountLabel(
+  email?: string | null,
+  phone?: string | null,
+): string {
+  if (isPhoneAccountEmail(email)) {
+    const cleanPhone = String(phone || "").replace(/\D/g, "");
+    const match = /^phone-([6-9]\d{9})-/i.exec(String(email || ""));
+    const digits = cleanPhone.length === 10 ? cleanPhone : match?.[1] || "";
+    return digits ? `Mobile account · +91 ${digits}` : "Mobile account";
+  }
+  return String(email || "");
+}
+

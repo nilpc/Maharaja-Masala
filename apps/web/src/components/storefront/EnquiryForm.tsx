@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { enquiryRef } from "@maharaja/shared";
+import { enquiryRef, isPhoneAccountEmail } from "@maharaja/shared";
+import { useStore } from "@/context/StoreContext";
 import { apiFetch } from "@/lib/api";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 
@@ -44,6 +45,7 @@ export function EnquiryForm({
   initialCategory?: string;
   source?: "Contact" | "Wholesale";
 }) {
+  const { session } = useStore();
   const [category, setCategory] = useState(initialCategory);
   const [name, setName] = useState("");
   const [city, setCity] = useState("");
@@ -57,6 +59,16 @@ export function EnquiryForm({
   useEffect(() => {
     setCategory(initialCategory);
   }, [initialCategory]);
+
+  useEffect(() => {
+    const user = session?.user;
+    if (!user) return;
+    if (!name && user.profile?.name) setName(user.profile.name);
+    if (!city && user.profile?.city) setCity(user.profile.city);
+    if (!email && user.email && !isPhoneAccountEmail(user.email)) {
+      setEmail(user.email);
+    }
+  }, [session?.user]);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

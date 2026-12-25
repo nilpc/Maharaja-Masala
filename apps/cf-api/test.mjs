@@ -476,4 +476,105 @@ test("cf-api full D1-only (+ optional R2) + COD + PDF/XLSX + Cron integration", 
     });
     assert.equal(oversized.status, 413);
   }
+
+  // 13. Guest mobile-first order auto-creates account + hybrid seller call actions
+  {
+    const guestA = new Client();
+    const badPhone = await guestA.json("POST", "/api/orders/guest", {
+      requestId: crypto.randomUUID(),
+      name: "Bad Phone",
+      phone: "12345",
+      street: "Station Road",
+      city: "Silchar",
+      pin: "788001",
+      items: [{ id: firstSku.id, qty: 1 }],
+    });
+    assert.equal(badPhone.status, 400);
+
+    const reqA = crypto.randomUUID();
+    const payloadA = {
+      requestId: reqA,
+      name: "Rohan Das",
+      phone: "9876501234",
+      street: "14 Rangirkhari",
+      city: "Silchar",
+      pin: "788005",
+      items: [{ id: firstSku.id, qty: 1 }],
+    };
+    const resA = await guestA.json("POST", "/api/orders/guest", payloadA);
+    assert.equal(resA.status, 201, JSON.stringify(resA.data));
+    assert.equal(resA.data.created, true);
+    assert.equal(resA.data.guestAccount, true);
+    assert.ok(guestA.cookies.get("shop"), "Guest checkout must issue shop cookie");
+
+    // Returning guest gets saved profile + order history immediately without sign-in
+    const sessA = await guestA.json("GET", "/api/session");
+    assert.equal(sessA.status, 200);
+    assert.equal(sessA.data.user?.profile?.phone, "9876501234");
+    assert.ok(sessA.data.user?.email.endsWith("@guest.maharajamasala.local"));
+
+    const ordersA = await guestA.json("GET", "/api/orders");
+    assert.equal(ordersA.status, 200);
+    assert.equal(ordersA.data.length, 1);
+    assert.equal(ordersA.data[0].id, resA.data.id);
+
+    // Idempotent replay
+    const replayA = await guestA.json("POST", "/api/orders/guest", payloadA);
+    assert.equal(replayA.status, 200);
+    assert.equal(replayA.data.created, false);
+    assert.equal(replayA.data.id, resA.data.id);
+
+    // Seller marks small order unserviceable by call
+    const decA = await seller.json("POST", "/api/seller/call-action", {
+      id: resA.data.id,
+      revision: 0,
+      action: "declineUnserviceable",
+      note: "Small order not serviceable in this area",
+    });
+    assert.equal(decA.status, 200, JSON.stringify(decA.data));
+    assert.equal(decA.data.status, "Cancelled");
+
+    // Guest B: confirmByCall -> dispatchByCall -> deliverByCall
+    const guestB = new Client();
+    const resB = await guestB.json("POST", "/api/orders/guest", {
+      requestId: crypto.randomUUID(),
+      name: "Meera Paul",
+      phone: "9876505678",
+      street: "22 Hospital Road",
+      city: "Silchar",
+      pin: "788004",
+      items: [{ id: firstSku.id, qty: 20 }],
+    });
+    assert.equal(resB.status, 201);
+
+    const cB = await seller.json("POST", "/api/seller/call-action", {
+      id: resB.data.id,
+      revision: 0,
+      action: "confirmByCall",
+      price: 1200,
+      note: "Agreed rate over call",
+    });
+    assert.equal(cB.status, 200, JSON.stringify(cB.data));
+    assert.equal(cB.data.status, "Confirmed");
+    assert.equal(cB.data.price, 1200);
+
+    const dB = await seller.json("POST", "/api/seller/call-action", {
+      id: resB.data.id,
+      revision: cB.data.revision,
+      action: "dispatchByCall",
+      tracking: "Silchar van #2",
+      note: "Sent with morning route",
+    });
+    assert.equal(dB.status, 200, JSON.stringify(dB.data));
+    assert.equal(dB.data.status, "Dispatched");
+
+    const delB = await seller.json("POST", "/api/seller/call-action", {
+      id: resB.data.id,
+      revision: dB.data.revision,
+      action: "deliverByCall",
+      note: "Cash received from Meera",
+    });
+    assert.equal(delB.status, 200, JSON.stringify(delB.data));
+    assert.equal(delB.data.status, "Delivered");
+  }
 });

@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  formatAccountLabel,
   formatDateIN,
   formatDeliveryDates,
   formatMoneyIN,
+  isPhoneAccountEmail,
   orderRef,
   type CustomerPreferences,
   type DeviceSession,
@@ -272,7 +274,7 @@ export function AccountClient() {
         <div>
           <SectionHeading eyebrow="Your account" title="Orders & preferences" level={1} />
           <p style={{ margin: "6px 0 0", color: "var(--muted)" }}>
-            {session.user.email}
+            {formatAccountLabel(session.user.email, session.user.profile?.phone)}
             {session.user.seller && (
               <>
                 {" · "}
@@ -298,6 +300,21 @@ export function AccountClient() {
               </>
             )}
           </p>
+          {isPhoneAccountEmail(session.user.email) && (
+            <p
+              style={{
+                margin: "8px 0 0",
+                fontSize: 13,
+                color: "var(--muted)",
+                maxWidth: 680,
+              }}
+            >
+              Account created automatically from your order details — your
+              mobile number and address stay pre-filled on this device for
+              future orders, and our team can call you for serviceability or
+              delivery updates.
+            </p>
+          )}
         </div>
         <button type="button" className="line" onClick={() => void logout(false)}>
           Sign out

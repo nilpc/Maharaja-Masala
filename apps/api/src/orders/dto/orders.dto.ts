@@ -117,3 +117,42 @@ export class SellerOrderUpdateDto extends OrderVersionDto {
   @Allow()
   stockChecked?: unknown;
 }
+
+export class CreateGuestOrderDto extends ProfileDto {
+  @ApiProperty()
+  @Allow()
+  requestId: unknown;
+
+  @ApiProperty({ type: "array", items: { type: "object" } })
+  @Allow()
+  items: unknown;
+}
+
+export class SellerCallActionDto extends OrderVersionDto {
+  @ApiProperty({
+    enum: [
+      "declineUnserviceable",
+      "confirmByCall",
+      "dispatchByCall",
+      "deliverByCall",
+    ],
+  })
+  @Allow()
+  action: unknown;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Allow()
+  note?: unknown;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Allow()
+  price?: unknown;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Allow()
+  tracking?: unknown;
+}
+

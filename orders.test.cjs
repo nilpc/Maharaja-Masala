@@ -1726,5 +1726,148 @@ test("NestJS Swagger OpenAPI, DTO ValidationPipe, SellerGuard, and CronGuard enf
   assert.match(await sitemap.text(), /\/products\/besan/);
 });
 
+test("guest phone order auto-creates saved account and supports hybrid seller call actions", async (t) => {
+  const { PGlite } = require("@electric-sql/pglite");
+  const db = new PGlite();
+  const origin = "http://localhost:3000";
+  let claims = null;
+  let mailSent = 0;
+  const app = await build({
+    db,
+    env: {
+      APP_ORIGIN: origin,
+      AUTH_SECRET: "y".repeat(32),
+      GOOGLE_CLIENT_ID: "client",
+      SELLER_GOOGLE_SUB: "seller-call",
+      RESEND_API_KEY: "test",
+      EMAIL_FROM: "shop@example.com",
+      SERVE_LEGACY_PUBLIC: "false",
+    },
+    google: {
+      verifyIdToken: async () => ({ getPayload: () => claims }),
+    },
+    deliver: async () => {
+      mailSent += 1;
+    },
+    notify: async () => {
+      mailSent += 1;
+    },
+  });
+  await app.listen(0, "127.0.0.1");
+  t.after(async () => {
+    await app.close();
+    await db.close();
+  });
+  const baseUrl = (await app.getUrl()) + "/api/";
+  const makeClient = () => {
+    const jar = {};
+    return async (path, body, expected = 200) => {
+      const r = await fetch(baseUrl + path, {
+        method: body ? "POST" : "GET",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          cookie: Object.entries(jar)
+            .map(([k, v]) => `${k}=${v}`)
+            .join("; "),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      for (const c of r.headers.getSetCookie()) {
+        const [k, v] = c.split(";")[0].split("=");
+        jar[k] = v;
+      }
+      const data = await r.json();
+      assert.equal(r.status, expected, `${path}: ${JSON.stringify(data)}`);
+      return data;
+    };
+  };
+
+  const guest = makeClient();
+  const payload = {
+    requestId: randomUUID(),
+    name: "Neha Das",
+    phone: "9876543211",
+    street: "10 Tarapur",
+    city: "Silchar",
+    pin: "788003",
+    items: [{ id: "seeds", qty: 1 }],
+  };
+  await guest("orders/guest", { ...payload, phone: "1234" }, 400);
+  const created = await guest("orders/guest", payload, 201);
+  assert.equal(created.created, true);
+  assert.equal(created.guestAccount, true);
+
+  // Returning guest has saved profile and order history via cookie
+  const sess = await guest("session");
+  assert.equal(sess.user.profile.phone, "9876543211");
+  assert.match(sess.user.email, /@guest\.maharajamasala\.local$/);
+  const hist = await guest("orders");
+  assert.equal(hist.length, 1);
+  assert.equal(hist[0].id, created.id);
+  // No email should be attempted to synthetic .local domain
+  assert.equal(mailSent, 0);
+
+  // Seller signs in and declines unserviceable small order
+  const seller = makeClient();
+  claims = {
+    email: "owner@gmail.com",
+    email_verified: true,
+    sub: "seller-call",
+    nonce: (await seller("session")).nonce,
+  };
+  await seller("google", { credential: "valid" });
+  const dec = await seller("seller/call-action", {
+    id: created.id,
+    revision: 0,
+    action: "declineUnserviceable",
+    note: "Small order not serviceable in this area",
+  });
+  assert.equal(dec.status, "Cancelled");
+
+  // Second guest order: confirmByCall -> dispatchByCall -> deliverByCall
+  const guest2 = makeClient();
+  const ord2 = await guest2(
+    "orders/guest",
+    {
+      requestId: randomUUID(),
+      name: "Bikash Roy",
+      phone: "9876543222",
+      street: "22 Ambicapatty",
+      city: "Silchar",
+      pin: "788004",
+      items: [{ id: "turmeric", qty: 10 }],
+    },
+    201,
+  );
+  const confirmed = await seller("seller/call-action", {
+    id: ord2.id,
+    revision: 0,
+    action: "confirmByCall",
+    price: 850,
+    note: "Confirmed total over phone",
+  });
+  assert.equal(confirmed.status, "Confirmed");
+  assert.equal(confirmed.price, 850);
+
+  const dispatched = await seller("seller/call-action", {
+    id: ord2.id,
+    revision: confirmed.revision,
+    action: "dispatchByCall",
+    tracking: "Van #1",
+    note: "Sent via local van",
+  });
+  assert.equal(dispatched.status, "Dispatched");
+
+  const delivered = await seller("seller/call-action", {
+    id: ord2.id,
+    revision: dispatched.revision,
+    action: "deliverByCall",
+    note: "Cash received",
+  });
+  assert.equal(delivered.status, "Delivered");
+  assert.equal(mailSent, 0);
+});
+
 
 

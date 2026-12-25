@@ -129,6 +129,30 @@ export class AuthService {
     return { user: await this.publicUser({ ...user, via_google: Boolean(sub) }) };
   }
 
+  async issueGuestSession(
+    req: Request,
+    res: Response,
+    customerId: string,
+    maxAgeDays = 30,
+  ): Promise<void> {
+    const id = randomUUID();
+    const maxAgeMs = maxAgeDays * 86400000;
+    await this.db.rows(
+      "DELETE FROM shop_sessions WHERE expires<=now() OR digest=$1",
+      [hash(req.cookies?.shop || "")],
+    );
+    await this.db.rows(
+      "INSERT INTO shop_sessions(digest,customer,expires,google_login,device) VALUES($1,$2,now() + ($3 * interval '1 day'),false,$4)",
+      [
+        hash(id),
+        customerId,
+        maxAgeDays,
+        String(req.headers["user-agent"] || "Unknown device").slice(0, 180),
+      ],
+    );
+    res.cookie("shop", id, { ...this.config.cookieOptions, maxAge: maxAgeMs });
+  }
+
   async getSession(req: Request, res: Response): Promise<SessionResponse> {
     const nonce = isId(req.cookies?.googleNonce)
       ? req.cookies.googleNonce

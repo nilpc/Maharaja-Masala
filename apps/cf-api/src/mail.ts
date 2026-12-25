@@ -1,4 +1,4 @@
-import { todayInIndia } from "@maharaja/shared";
+import { isPhoneAccountEmail, todayInIndia } from "@maharaja/shared";
 import { authSecretOf, deliveryCode } from "./crypto";
 import { parseJson } from "./db";
 import type { Env } from "./types";
@@ -219,12 +219,18 @@ export async function dispatchUpdate(
       message.text += `\n\nHandover code: ${otp} (valid 30 minutes). Share only with the delivery partner on arrival.`;
     }
 
+    const isPhoneAcct = isPhoneAccountEmail(String(row.email || ""));
     const optInOk =
       prefs.emailUpdates !== false ||
       needsHandover ||
       MANDATORY_EVENTS.has(String(row.event));
 
-    if (!offerExpiredOrReplaced && (!needsHandover || activeChallenge) && optInOk) {
+    if (
+      !isPhoneAcct &&
+      !offerExpiredOrReplaced &&
+      (!needsHandover || activeChallenge) &&
+      optInOk
+    ) {
       await sendUpdateEmail(
         env,
         String(row.email),

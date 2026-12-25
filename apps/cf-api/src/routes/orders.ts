@@ -1,7 +1,8 @@
-import { todayInIndia } from "@maharaja/shared";
+import { isPhoneAccountEmail, todayInIndia } from "@maharaja/shared";
 import { authSecretOf, deliveryCode, safeEqual } from "../crypto";
 import { hydrateOrderRow, logAudit, parseJson, queueOrderUpdate } from "../db";
 import {
+  cleanReason,
   check,
   checkOrderVersion,
   checkRateLimit,
@@ -23,8 +24,10 @@ import type { ReqCtx } from "../types";
 import {
   isPartner,
   isSeller,
+  issueCustomerSession,
   required,
   requireSeller,
+  who,
 } from "./auth";
 import { listCatalog } from "./catalog";
 
@@ -302,6 +305,115 @@ export async function handleOrdersRoute(ctx: ReqCtx): Promise<Response | null> {
       409,
     );
     return json({ id: prev.id, created: false });
+  }
+
+  if (m === "POST" && p === "/api/orders/guest") {
+    await checkRateLimit(env, req, "guest_orders", 10, 600);
+    const dto = await readJsonBody(req);
+    const contact = details(dto);
+    const lines = orderLines(dto.items, await listCatalog(env, false));
+    check(isId(dto.requestId), "Check your request and try again.");
+
+    const existingUser = await who(ctx);
+    const nowIso = new Date().toISOString();
+    const contactStr = JSON.stringify(contact);
+    const linesStr = JSON.stringify(lines);
+
+    if (existingUser) {
+      const orderId = crypto.randomUUID();
+      const inserted = await env.DB.prepare(
+        `INSERT INTO shop_orders(id, customer, request_id, contact, lines, status, created, updated, manual_workflow)
+         VALUES(?1, ?2, ?3, ?4, ?5, 'Received', ?6, ?6, 1)
+         ON CONFLICT(customer, request_id) DO NOTHING
+         RETURNING id`,
+      )
+        .bind(orderId, existingUser.id, dto.requestId, contactStr, linesStr, nowIso)
+        .first<{ id: string }>();
+
+      if (inserted) {
+        const curPrefs = existingUser.preferences || {};
+        const nextAddresses =
+          Array.isArray(curPrefs.addresses) && curPrefs.addresses.length > 0
+            ? curPrefs.addresses
+            : [contact];
+        const nextPrefs = {
+          addresses: nextAddresses,
+          saved: Array.isArray(curPrefs.saved) ? curPrefs.saved : [],
+          emailUpdates: curPrefs.emailUpdates !== false,
+        };
+        await env.DB.prepare(
+          "UPDATE shop_customers SET profile = ?2, preferences = ?3 WHERE id = ?1",
+        )
+          .bind(existingUser.id, contactStr, JSON.stringify(nextPrefs))
+          .run();
+        await queueOrderUpdate(env.DB, inserted.id, 0, "Received", null, "");
+        ctx.ctx.waitUntil(dispatchUpdate(env, inserted.id, 0));
+        await logAudit(env.DB, existingUser.id, "/orders/guest", inserted.id);
+        return json({ id: inserted.id, created: true });
+      }
+
+      const prev = await env.DB.prepare(
+        `SELECT id, contact, lines FROM shop_orders
+         WHERE customer = ?1 AND request_id = ?2`,
+      )
+        .bind(existingUser.id, dto.requestId)
+        .first<{ id: string; contact: string; lines: string }>();
+      check(
+        prev &&
+          jsonDeepEqual(parseJson(prev.contact, {}), contact) &&
+          jsonDeepEqual(parseJson(prev.lines, []), lines),
+        "This request changed. Refresh your history before trying again.",
+        409,
+      );
+      return json({ id: prev.id, created: false });
+    }
+
+    const prevGuest = await env.DB.prepare(
+      `SELECT o.id, o.contact, o.lines, c.email
+       FROM shop_orders o
+       JOIN shop_customers c ON c.id = o.customer
+       WHERE o.request_id = ?1`,
+    )
+      .bind(dto.requestId)
+      .first<{ id: string; contact: string; lines: string; email: string }>();
+    if (prevGuest && isPhoneAccountEmail(prevGuest.email)) {
+      check(
+        jsonDeepEqual(parseJson(prevGuest.contact, {}), contact) &&
+          jsonDeepEqual(parseJson(prevGuest.lines, []), lines),
+        "This request changed. Refresh your history before trying again.",
+        409,
+      );
+      return json({ id: prevGuest.id, created: false });
+    }
+
+    const customerId = crypto.randomUUID();
+    const orderId = crypto.randomUUID();
+    const guestEmail = `phone-${contact.phone}-${customerId.slice(0, 8)}@guest.maharajamasala.local`;
+    const prefsStr = JSON.stringify({
+      addresses: [contact],
+      saved: [],
+      emailUpdates: false,
+    });
+
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO shop_customers(id, email, google_sub, profile, preferences)
+         VALUES(?1, ?2, NULL, ?3, ?4)`,
+      ).bind(customerId, guestEmail, contactStr, prefsStr),
+      env.DB.prepare(
+        `INSERT INTO shop_orders(id, customer, request_id, contact, lines, status, created, updated, manual_workflow)
+         VALUES(?1, ?2, ?3, ?4, ?5, 'Received', ?6, ?6, 1)`,
+      ).bind(orderId, customerId, dto.requestId, contactStr, linesStr, nowIso),
+    ]);
+
+    const { cookie } = await issueCustomerSession(ctx, customerId, 30, false);
+    await queueOrderUpdate(env.DB, orderId, 0, "Received", null, "");
+    ctx.ctx.waitUntil(dispatchUpdate(env, orderId, 0));
+    await logAudit(env.DB, customerId, "/orders/guest", orderId);
+    return json(
+      { id: orderId, created: true, guestAccount: true },
+      { status: 201, setCookies: [cookie] },
+    );
   }
 
   if (m === "GET" && /^\/api\/orders\/[^/]+\/invoice$/.test(p)) {
@@ -879,6 +991,179 @@ export async function handleOrdersRoute(ctx: ReqCtx): Promise<Response | null> {
       tracking: tracking.trim(),
       event,
       delivery_details: deliveryDetails,
+    });
+  }
+
+  if (m === "POST" && p === "/api/seller/call-action") {
+    const actor = await requireSeller(ctx);
+    const dto = await readJsonBody(req);
+    checkOrderVersion(dto.id, dto.revision);
+    const action = String(dto.action || "");
+    check(
+      [
+        "declineUnserviceable",
+        "confirmByCall",
+        "dispatchByCall",
+        "deliverByCall",
+      ].includes(action),
+      "Invalid phone action.",
+    );
+
+    const row = await env.DB.prepare("SELECT * FROM shop_orders WHERE id = ?1")
+      .bind(dto.id)
+      .first<Record<string, any>>();
+    const before = hydrateOrderRow(row);
+    check(
+      before &&
+        before.revision === dto.revision &&
+        before.status !== "Cancelled" &&
+        before.cancellation !== "Requested",
+      "Order changed or has a pending cancellation. Refresh first.",
+      409,
+    );
+
+    const nowIso = new Date().toISOString();
+    const nextRev = before.revision + 1;
+    let nextStatus = before.status;
+    let nextPrice = before.price;
+    let nextWindow = before.quote_window;
+    let nextTracking = before.tracking;
+    let nextDiscussion = before.discussion;
+    let nextPayments = before.payments;
+    let nextAct = before.activity;
+    let event = "";
+
+    if (action === "declineUnserviceable") {
+      check(
+        ["Received", "Reviewing", "Priced"].includes(before.status),
+        "Only pending requests can be marked not serviceable.",
+        409,
+      );
+      const note = cleanReason(dto.note, 5);
+      nextStatus = "Cancelled";
+      nextPrice = null;
+      nextWindow = null;
+      nextDiscussion = [
+        ...before.discussion,
+        { by: "Seller", message: `Order closed after call: ${note}`, at: nowIso },
+      ];
+      nextAct = [
+        ...before.activity,
+        { at: nowIso, status: "Declined (Not serviceable)", note },
+      ];
+      event = "Order declined";
+    } else if (action === "confirmByCall") {
+      check(
+        ["Received", "Reviewing", "Priced"].includes(before.status),
+        "This order cannot be confirmed by call from its current status.",
+        409,
+      );
+      const price = Number(dto.price);
+      check(
+        Number.isSafeInteger(price) && price > 0 && price < 1_000_000_000,
+        "Enter the agreed total in whole rupees.",
+      );
+      const note = cleanReason(dto.note, 3);
+      nextStatus = "Confirmed";
+      nextPrice = price;
+      nextDiscussion = [
+        ...before.discussion,
+        {
+          by: "Seller",
+          message: `Confirmed by phone call (₹${price.toLocaleString("en-IN")}): ${note}`,
+          at: nowIso,
+        },
+      ];
+      nextAct = [
+        ...before.activity,
+        { at: nowIso, status: "Confirmed by call", price, note },
+      ];
+      event = "Confirmed by call";
+    } else if (action === "dispatchByCall") {
+      check(
+        before.status === "Confirmed" && !before.manual_shipment,
+        "Use the delivery partner panel for assigned shipments.",
+        409,
+      );
+      const tracking = cleanText(dto.tracking ?? "", 150);
+      const note = cleanReason(dto.note, 3);
+      nextStatus = "Dispatched";
+      nextTracking = tracking;
+      nextAct = [
+        ...before.activity,
+        { at: nowIso, status: "Dispatched (phone-managed)", tracking, note },
+      ];
+      event = "Dispatched";
+    } else if (action === "deliverByCall") {
+      check(
+        before.status === "Dispatched" &&
+          !before.manual_shipment &&
+          before.price !== null &&
+          before.price > 0 &&
+          before.payments.length === 0,
+        "Only phone-managed dispatched orders without cash entries can be completed here.",
+        409,
+      );
+      const note = cleanReason(dto.note, 3);
+      nextPayments = [
+        ...before.payments,
+        {
+          amount: before.price,
+          kind: "Collected",
+          method: "COD",
+          at: nowIso,
+          receipt: crypto.randomUUID(),
+          reference: `Phone-managed handover: ${note}`,
+        },
+      ];
+      nextStatus = "Delivered";
+      nextAct = [
+        ...before.activity,
+        { at: nowIso, status: "Delivered (phone-managed)", price: before.price, note },
+      ];
+      event = "Delivered";
+    }
+
+    const upd = await env.DB.prepare(
+      `UPDATE shop_orders
+       SET status = ?3, price = ?4, quote_window = ?5, tracking = ?6,
+           discussion = ?7, payments = ?8, activity = ?9, revision = ?10, updated = ?11
+       WHERE id = ?1 AND revision = ?2
+       RETURNING id`,
+    )
+      .bind(
+        before.id,
+        before.revision,
+        nextStatus,
+        nextPrice,
+        nextWindow ? JSON.stringify(nextWindow) : null,
+        nextTracking,
+        JSON.stringify(nextDiscussion),
+        JSON.stringify(nextPayments),
+        JSON.stringify(nextAct),
+        nextRev,
+        nowIso,
+      )
+      .first();
+    check(upd, "Order changed. Refresh and retry.", 409);
+
+    await queueOrderUpdate(
+      env.DB,
+      before.id,
+      nextRev,
+      event,
+      nextPrice,
+      nextTracking,
+      nextWindow ? { window: nextWindow } : null,
+    );
+    ctx.ctx.waitUntil(dispatchUpdate(env, before.id, nextRev));
+    await logAudit(env.DB, actor.id, `/seller/call-action ${action}`, before.id);
+    return json({
+      id: before.id,
+      revision: nextRev,
+      status: nextStatus,
+      price: nextPrice,
+      event,
     });
   }
 

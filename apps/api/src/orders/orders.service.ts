@@ -1,14 +1,15 @@
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import type { Response } from "express";
-import { todayInIndia } from "@maharaja/shared";
+import type { Request, Response } from "express";
+import { isPhoneAccountEmail, todayInIndia } from "@maharaja/shared";
 import { AuthService } from "../auth/auth.service";
 import { CatalogService } from "../catalog/catalog.service";
 import { DatabaseService, type ShopUserRow } from "../common/database.service";
 import {
   check,
   checkOrderVersion,
+  cleanReason,
   cleanText,
   deliveryWindow,
   details,
@@ -20,11 +21,13 @@ import {
 } from "../common/errors";
 import { MailService } from "../common/mail.service";
 import type {
+  CreateGuestOrderDto,
   CreateOrderDto,
   OrderVersionDto,
   PreferencesDto,
   ProfileDto,
   RespondQuoteDto,
+  SellerCallActionDto,
   SellerOrderUpdateDto,
 } from "./dto/orders.dto";
 
@@ -191,6 +194,102 @@ export class OrdersService {
       );
       return { id: previous.id, created: false };
     });
+  }
+
+  async createGuestOrder(
+    req: Request,
+    res: Response,
+    dto: CreateGuestOrderDto,
+  ) {
+    const existingUser = await this.auth.who(req);
+    const contact = details(dto as unknown as Record<string, any>);
+    const lines = orderLines(dto.items, await this.catalog.list(false));
+    check(isId(dto.requestId), "Check your request and try again.");
+
+    if (existingUser) {
+      return this.db.runTx(existingUser.id, "/orders/guest", "", async () => {
+        const result = await this.db.change(
+          `placed AS (
+            INSERT INTO shop_orders (id,customer,request_id,contact,lines,manual_workflow) VALUES ($1,$2,$3,$4,$5,true)
+            ON CONFLICT(customer,request_id) DO NOTHING RETURNING id,customer,contact), changed AS (
+            UPDATE shop_customers c SET profile=p.contact,
+              preferences = CASE WHEN jsonb_array_length(COALESCE(c.preferences->'addresses','[]'::jsonb)) = 0
+                THEN COALESCE(c.preferences,'{}'::jsonb) || jsonb_build_object('addresses', jsonb_build_array(p.contact))
+                ELSE c.preferences END
+            FROM placed p WHERE c.id=p.customer RETURNING p.id,0 AS revision, NULL::integer AS price,''::text AS tracking,'Received'::text AS event)`,
+          [
+            randomUUID(),
+            existingUser.id,
+            dto.requestId,
+            JSON.stringify(contact),
+            JSON.stringify(lines),
+          ],
+        );
+        if (result) return { id: result.id, created: true };
+        const previous = await this.db.one<{ id: string }>(
+          "SELECT id FROM shop_orders WHERE customer=$1 AND request_id=$2 AND contact=$3::jsonb AND lines=$4::jsonb",
+          [
+            existingUser.id,
+            dto.requestId,
+            JSON.stringify(contact),
+            JSON.stringify(lines),
+          ],
+        );
+        check(
+          previous,
+          "This request changed. Refresh your history before trying again.",
+          409,
+        );
+        return { id: previous.id, created: false };
+      });
+    }
+
+    const prevGuest = await this.db.one<{
+      id: string;
+      contact: Record<string, any>;
+      lines: unknown;
+      email: string;
+    }>(
+      "SELECT o.id,o.contact,o.lines,c.email FROM shop_orders o JOIN shop_customers c ON c.id=o.customer WHERE o.request_id=$1",
+      [dto.requestId],
+    );
+    if (prevGuest && isPhoneAccountEmail(prevGuest.email)) {
+      check(
+        isDeepStrictEqual(prevGuest.contact, contact) &&
+          isDeepStrictEqual(prevGuest.lines, lines),
+        "This request changed. Refresh your history before trying again.",
+        409,
+      );
+      return { id: prevGuest.id, created: false };
+    }
+
+    const customerId = randomUUID();
+    const orderId = randomUUID();
+    const guestEmail = `phone-${contact.phone}-${customerId.slice(0, 8)}@guest.maharajamasala.local`;
+    const prefs = JSON.stringify({
+      addresses: [contact],
+      saved: [],
+      emailUpdates: false,
+    });
+    const out = await this.db.runTx(customerId, "/orders/guest", "", async () => {
+      await this.db.rows(
+        "INSERT INTO shop_customers(id,email,google_sub,profile,preferences) VALUES($1,$2,NULL,$3::jsonb,$4::jsonb)",
+        [customerId, guestEmail, JSON.stringify(contact), prefs],
+      );
+      const inserted = await this.db.change(
+        "INSERT INTO shop_orders(id,customer,request_id,contact,lines,manual_workflow) VALUES($1,$2,$3,$4::jsonb,$5::jsonb,true) RETURNING id,0 AS revision,NULL::integer AS price,''::text AS tracking,'Received'::text AS event",
+        [
+          orderId,
+          customerId,
+          dto.requestId,
+          JSON.stringify(contact),
+          JSON.stringify(lines),
+        ],
+      );
+      return { id: inserted?.id || orderId, created: true, guestAccount: true };
+    });
+    await this.auth.issueGuestSession(req, res, customerId, 30);
+    return out;
   }
 
   async getInvoice(
@@ -546,6 +645,174 @@ count(*) FILTER(WHERE cancellation='Requested') AS requests,
           409,
         );
         return result;
+      },
+    );
+  }
+
+  async sellerCallAction(user: ShopUserRow, dto: SellerCallActionDto) {
+    checkOrderVersion(dto.id, dto.revision);
+    const action = String(dto.action || "");
+    check(
+      [
+        "declineUnserviceable",
+        "confirmByCall",
+        "dispatchByCall",
+        "deliverByCall",
+      ].includes(action),
+      "Invalid phone action.",
+    );
+    return this.db.runTx(
+      user.id,
+      `/seller/call-action ${action}`,
+      "",
+      async () => {
+        const before = await this.db.one<Record<string, any>>(
+          "SELECT id,revision,status,price,quote_window,tracking,discussion,payments,activity,cancellation,manual_shipment FROM shop_orders WHERE id=$1 AND revision=$2",
+          [dto.id, dto.revision],
+        );
+        check(
+          before &&
+            before.status !== "Cancelled" &&
+            before.cancellation !== "Requested",
+          "Order changed or has a pending cancellation. Refresh first.",
+          409,
+        );
+        const nowIso = new Date().toISOString();
+        let nextStatus = before.status as string;
+        let nextPrice = before.price as number | null;
+        let nextWindow = before.quote_window;
+        let nextTracking = before.tracking as string;
+        let nextDiscussion = Array.isArray(before.discussion)
+          ? before.discussion
+          : [];
+        let nextPayments = Array.isArray(before.payments)
+          ? before.payments
+          : [];
+        let nextAct = Array.isArray(before.activity) ? before.activity : [];
+        let event = "";
+
+        if (action === "declineUnserviceable") {
+          check(
+            ["Received", "Reviewing", "Priced"].includes(before.status),
+            "Only pending requests can be marked not serviceable.",
+            409,
+          );
+          const note = cleanReason(dto.note, 5);
+          nextStatus = "Cancelled";
+          nextPrice = null;
+          nextWindow = null;
+          nextDiscussion = [
+            ...nextDiscussion,
+            { by: "Seller", message: `Order closed after call: ${note}`, at: nowIso },
+          ];
+          nextAct = [
+            ...nextAct,
+            { at: nowIso, status: "Declined (Not serviceable)", note },
+          ];
+          event = "Order declined";
+        } else if (action === "confirmByCall") {
+          check(
+            ["Received", "Reviewing", "Priced"].includes(before.status),
+            "This order cannot be confirmed by call from its current status.",
+            409,
+          );
+          const price = Number(dto.price);
+          check(
+            Number.isSafeInteger(price) && price > 0 && price < 1_000_000_000,
+            "Enter the agreed total in whole rupees.",
+          );
+          const note = cleanReason(dto.note, 3);
+          nextStatus = "Confirmed";
+          nextPrice = price;
+          nextDiscussion = [
+            ...nextDiscussion,
+            {
+              by: "Seller",
+              message: `Confirmed by phone call (₹${price.toLocaleString("en-IN")}): ${note}`,
+              at: nowIso,
+            },
+          ];
+          nextAct = [
+            ...nextAct,
+            { at: nowIso, status: "Confirmed by call", price, note },
+          ];
+          event = "Confirmed by call";
+        } else if (action === "dispatchByCall") {
+          check(
+            before.status === "Confirmed" && !before.manual_shipment,
+            "Use the delivery partner panel for assigned shipments.",
+            409,
+          );
+          const tracking = cleanText(dto.tracking ?? "", 150);
+          const note = cleanReason(dto.note, 3);
+          nextStatus = "Dispatched";
+          nextTracking = tracking;
+          nextAct = [
+            ...nextAct,
+            { at: nowIso, status: "Dispatched (phone-managed)", tracking, note },
+          ];
+          event = "Dispatched";
+        } else if (action === "deliverByCall") {
+          check(
+            before.status === "Dispatched" &&
+              !before.manual_shipment &&
+              before.price !== null &&
+              before.price > 0 &&
+              nextPayments.length === 0,
+            "Only phone-managed dispatched orders without cash entries can be completed here.",
+            409,
+          );
+          const note = cleanReason(dto.note, 3);
+          nextPayments = [
+            ...nextPayments,
+            {
+              amount: before.price,
+              kind: "Collected",
+              method: "COD",
+              at: nowIso,
+              receipt: randomUUID(),
+              reference: `Phone-managed handover: ${note}`,
+            },
+          ];
+          nextStatus = "Delivered";
+          nextAct = [
+            ...nextAct,
+            {
+              at: nowIso,
+              status: "Delivered (phone-managed)",
+              price: before.price,
+              note,
+            },
+          ];
+          event = "Delivered";
+        }
+
+        const result = await this.db.change(
+          `UPDATE shop_orders SET status=$3,price=$4,quote_window=$5::jsonb,tracking=$6,
+           discussion=$7::jsonb,payments=$8::jsonb,activity=$9::jsonb,revision=revision+1,updated=now()
+           WHERE id=$1 AND revision=$2
+           RETURNING id,revision,status,price,tracking,$10::text AS event,CASE WHEN quote_window IS NOT NULL THEN jsonb_build_object('window',quote_window) END AS delivery_details`,
+          [
+            dto.id,
+            dto.revision,
+            nextStatus,
+            nextPrice,
+            nextWindow ? JSON.stringify(nextWindow) : null,
+            nextTracking,
+            JSON.stringify(nextDiscussion),
+            JSON.stringify(nextPayments),
+            JSON.stringify(nextAct),
+            event,
+          ],
+        );
+        check(result, "Order changed. Refresh and retry.", 409);
+        return {
+          id: result.id,
+          revision: result.revision,
+          status: nextStatus,
+          price: nextPrice,
+          event: result.event,
+        };
       },
     );
   }

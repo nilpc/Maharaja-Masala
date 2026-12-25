@@ -6,6 +6,7 @@ import {
   Param,
   Post,
   Query,
+  Req,
   Res,
   UseGuards,
 } from "@nestjs/common";
@@ -15,7 +16,7 @@ import {
   ApiOperation,
   ApiTags,
 } from "@nestjs/swagger";
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import type { ShopUserRow } from "../common/database.service";
 import {
@@ -25,11 +26,13 @@ import {
 } from "../common/guards/auth.guard";
 import { PdfService } from "../common/pdf.service";
 import {
+  CreateGuestOrderDto,
   CreateOrderDto,
   OrderVersionDto,
   PreferencesDto,
   ProfileDto,
   RespondQuoteDto,
+  SellerCallActionDto,
   SellerOrderUpdateDto,
 } from "./dto/orders.dto";
 import { OrdersService } from "./orders.service";
@@ -103,6 +106,18 @@ export class OrdersController {
     const out = await this.orders.createOrder(user, dto);
     res.status(out.created ? 201 : 200);
     return { id: out.id };
+  }
+
+  @Post("orders/guest")
+  @ApiOperation({ summary: "Submit a mobile-first guest order request (auto-creates saved customer account)" })
+  async createGuestOrder(
+    @Body() dto: CreateGuestOrderDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const out = await this.orders.createGuestOrder(req, res, dto);
+    res.status(out.created ? 201 : 200);
+    return out;
   }
 
   @Post("orders/cancel")
@@ -186,6 +201,18 @@ export class OrdersController {
     @Body() dto: SellerOrderUpdateDto,
   ) {
     return this.orders.updateSellerOrder(user, dto);
+  }
+
+  @Post("seller/call-action")
+  @HttpCode(200)
+  @UseGuards(SellerGuard)
+  @ApiCookieAuth("shop")
+  @ApiOperation({ summary: "Hybrid phone-managed seller order action (confirm, dispatch, deliver, or decline unserviceable)" })
+  callAction(
+    @CurrentUser() user: ShopUserRow,
+    @Body() dto: SellerCallActionDto,
+  ) {
+    return this.orders.sellerCallAction(user, dto);
   }
 
   @Post("seller/retry")
