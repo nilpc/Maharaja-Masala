@@ -706,7 +706,7 @@
   }
 
   .c3 {
-    background: #f2e8d6 url("/images/besan480.webp") center / 88% no-repeat;
+    background: url("/images/besan-category.webp") center / cover no-repeat;
   }
 
   .cats {

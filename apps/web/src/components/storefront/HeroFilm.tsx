@@ -11,7 +11,7 @@ export function HeroFilm() {
   const [playing, setPlaying] = useState(false);
   const [pausedByUser, setPausedByUser] = useState(false);
   const [fills, setFills] = useState([0, 0, 0]);
-  const [poster, setPoster] = useState("/images/motion-poster.webp");
+  const [poster, setPoster] = useState("/images/motion-poster.webp?v=2");
 
   useEffect(() => {
     const v = videoRef.current;
@@ -27,13 +27,13 @@ export function HeroFilm() {
 
     const applyPosterAndSrc = (loadSrc: boolean) => {
       const nextPoster = phone.matches
-        ? "/images/mob-cover.webp"
-        : "/images/motion-poster.webp";
+        ? "/images/mob-cover.webp?v=2"
+        : "/images/motion-poster.webp?v=2";
       setPoster(nextPoster);
       if (loadSrc || v.src) {
         const nextSrc = phone.matches
-          ? "/images/spices-mobile.mp4"
-          : "/images/spices-film.mp4";
+          ? "/images/spices-mobile.mp4?v=2"
+          : "/images/spices-film.mp4?v=2";
         if (!v.src.endsWith(nextSrc)) {
           const prev = v.currentTime;
           const wasPlaying = !v.paused;
@@ -90,8 +90,8 @@ export function HeroFilm() {
     if (!v.src) {
       v.src =
         window.innerWidth <= 760
-          ? "/images/spices-mobile.mp4"
-          : "/images/spices-film.mp4";
+          ? "/images/spices-mobile.mp4?v=2"
+          : "/images/spices-film.mp4?v=2";
     }
   };
 

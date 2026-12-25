@@ -36,7 +36,7 @@ export function ProductDetailClient({ product }: { product: CatalogProduct }) {
   const thumbs = liveProduct.image
     ? [{ src: liveProduct.image, label: "Packet" }]
     : [
-        { src: `/images/${liveProduct.id}1080.webp`, label: "Packet" },
+        { src: `/images/${liveProduct.id}1080.webp?v=2`, label: "Packet" },
         { src: `/images/detail${note.detailIndex}.webp`, label: "Spice illustration" },
         { src: `/images/plate${note.recipes[0]}.webp`, label: "Serving suggestion" },
       ];
