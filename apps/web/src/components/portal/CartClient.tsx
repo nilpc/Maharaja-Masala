@@ -133,7 +133,14 @@ export function CartClient() {
         </div>
 
         <div>
-          {!session?.user ? (
+          {session === null ? (
+            <div className="ops-box" style={{ marginTop: 0 }}>
+              <h2>Checking sign-in…</h2>
+              <p role="status" style={{ color: "var(--muted)", marginBottom: 0 }}>
+                Verifying your session before checkout.
+              </p>
+            </div>
+          ) : !session.user ? (
             <AuthBox />
           ) : (
             <form id="place" className="ops-box" style={{ marginTop: 0 }} onSubmit={placeOrder}>

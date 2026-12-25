@@ -8,6 +8,7 @@ import {
   cleanReason,
   deliveryWindow,
   isId,
+  isLocalRequest,
   json,
   readJsonBody,
 } from "../http";
@@ -32,7 +33,10 @@ export async function verifyApproval(
     .first<{ approval: string | null }>();
 
   const expected = await codeHash(
-    authSecretOf(ctx.env.AUTH_SECRET),
+    authSecretOf(
+      ctx.env.AUTH_SECRET,
+      ctx.env.ALLOW_DEV_OTP === "true" && isLocalRequest(ctx),
+    ),
     `${body.id}/${body.revision}/${action}`,
     String(body.approval ?? ""),
   );
@@ -265,6 +269,7 @@ export async function handleCodRoute(ctx: ReqCtx): Promise<Response | null> {
 
   if (m === "POST" && p === "/api/seller/approval") {
     const actor = await requireSeller(ctx);
+    await checkRateLimit(env, req, "seller_approval", 15, 600, actor.id);
     check(isEmailConfigured(env), "Email sign-in is not configured.", 503);
     const dto = await readJsonBody(req);
     check(
@@ -273,8 +278,9 @@ export async function handleCodRoute(ctx: ReqCtx): Promise<Response | null> {
         ["approveException", "Refunded", "Settled"].includes(String(dto.action)),
     );
     const code = randomOtp6();
+    const isLocal = isLocalRequest(ctx);
     const digest = await codeHash(
-      authSecretOf(env.AUTH_SECRET),
+      authSecretOf(env.AUTH_SECRET, env.ALLOW_DEV_OTP === "true" && isLocal),
       `${dto.id}/${dto.revision}/${dto.action}`,
       code,
     );
@@ -308,7 +314,7 @@ export async function handleCodRoute(ctx: ReqCtx): Promise<Response | null> {
       check(false, "Approval email failed.", 503);
     }
     return json(
-      env.ALLOW_DEV_OTP === "true" && !env.RESEND_API_KEY
+      env.ALLOW_DEV_OTP === "true" && !env.RESEND_API_KEY && isLocal
         ? { ok: true, devCode: code }
         : { ok: true },
     );
@@ -316,6 +322,7 @@ export async function handleCodRoute(ctx: ReqCtx): Promise<Response | null> {
 
   if (m === "POST" && p === "/api/seller/payment") {
     const actor = await requireSeller(ctx);
+    await checkRateLimit(env, req, "seller_payment", 30, 600, actor.id);
     const dto = await readJsonBody(req);
     check(
       isId(dto.id) &&

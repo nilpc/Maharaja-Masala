@@ -10,6 +10,10 @@ const SKIP_REQ_HEADERS = new Set([
   "connection",
   "content-length",
   "accept-encoding",
+  "x-forwarded-host",
+  "x-forwarded-proto",
+  "x-forwarded-for",
+  "x-real-ip",
 ]);
 
 const SKIP_RES_HEADERS = new Set([
@@ -92,12 +96,8 @@ export async function proxyToApi(
   });
   headers.set("accept-encoding", "identity");
 
-  if (!headers.has("x-forwarded-proto")) {
-    headers.set("x-forwarded-proto", incomingUrl.protocol.replace(":", ""));
-  }
-  if (!headers.has("x-forwarded-host")) {
-    headers.set("x-forwarded-host", req.headers.get("host") || incomingUrl.host);
-  }
+  headers.set("x-forwarded-proto", incomingUrl.protocol.replace(":", ""));
+  headers.set("x-forwarded-host", req.headers.get("host") || incomingUrl.host);
 
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   const targetUrl = apiBinding

@@ -82,18 +82,41 @@ export async function handleEnquiriesRoute(
     );
     const rawQ = String(url.searchParams.get("q") || "").toLowerCase();
 
+    if (!rawQ) {
+      const totalRow = await env.DB.prepare(
+        "SELECT COUNT(*) AS cnt FROM shop_enquiries",
+      ).first<{ cnt: number }>();
+      const rows = await env.DB.prepare(
+        `SELECT id, source, category, name, city, email, message, created, stage, memo, followup
+         FROM shop_enquiries
+         ORDER BY created DESC, id DESC
+         LIMIT 26 OFFSET ?1`,
+      )
+        .bind(offset)
+        .all<Record<string, any>>();
+      const slice = rows.results || [];
+      return json(
+        { enquiries: slice.slice(0, 25), more: slice.length > 25 },
+        {
+          headers: {
+            "X-Total-Count": String(Number(totalRow?.cnt || 0)),
+            "X-Page-Offset": String(offset),
+          },
+        },
+      );
+    }
+
     const rows = await env.DB.prepare(
       `SELECT id, source, category, name, city, email, message, created, stage, memo, followup
        FROM shop_enquiries
        ORDER BY created DESC, id DESC`,
     ).all<Record<string, any>>();
 
-    const matched = (rows.results || []).filter((r) => {
-      if (!rawQ) return true;
-      return `${r.name}${r.email}${r.city}${r.message}${r.source}${r.stage}${r.category}`
+    const matched = (rows.results || []).filter((r) =>
+      `${r.name}${r.email}${r.city}${r.message}${r.source}${r.stage}${r.category}`
         .toLowerCase()
-        .includes(rawQ);
-    });
+        .includes(rawQ),
+    );
     const slice = matched.slice(offset, offset + 26);
     const enquiries = slice.slice(0, 25);
     return json(

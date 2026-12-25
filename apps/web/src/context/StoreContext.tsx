@@ -64,6 +64,7 @@ interface StoreContextValue {
   session: SessionResponse | null;
   refreshSession: () => Promise<SessionResponse | null>;
   addToCart: (id: string, qty?: number) => void;
+  addManyToCart: (entries: Array<[string, number]>) => void;
   setCartQty: (id: string, qty: number) => void;
   clearCart: () => void;
   toggleSaved: (id: string) => void;
@@ -140,10 +141,19 @@ export function StoreProvider({
     (text: string, actionLabel?: string, onAction?: () => void) => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
       setToast({ text, actionLabel, onAction });
-      toastTimer.current = setTimeout(() => setToast(null), 3200);
+      toastTimer.current = setTimeout(
+        () => setToast(null),
+        actionLabel ? 5000 : 3200,
+      );
     },
     [],
   );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+  }, []);
 
   const refreshSession = useCallback(async () => {
     try {
@@ -202,6 +212,29 @@ export function StoreProvider({
         },
       }));
       showToast(`${p.name} added`, "View bag →", () => setBagOpen(true));
+    },
+    [products, showToast, writeLocal],
+  );
+
+  const addManyToCart = useCallback(
+    (entries: Array<[string, number]>) => {
+      const valid = entries.filter(
+        ([id, qty]) => qty > 0 && products.some((p) => p.id === id),
+      );
+      if (!valid.length) return;
+      const totalPacks = valid.reduce((sum, [, qty]) => sum + qty, 0);
+      writeLocal((prev) => {
+        const nextCart = { ...prev.cart };
+        for (const [id, qty] of valid) {
+          nextCart[id] = Math.min(999, (nextCart[id] || 0) + qty);
+        }
+        return { ...prev, cart: nextCart };
+      });
+      showToast(
+        `${totalPacks} pack${totalPacks === 1 ? "" : "s"} added`,
+        "View bag →",
+        () => setBagOpen(true),
+      );
     },
     [products, showToast, writeLocal],
   );
@@ -297,6 +330,7 @@ export function StoreProvider({
         session,
         refreshSession,
         addToCart,
+        addManyToCart,
         setCartQty,
         clearCart,
         toggleSaved,

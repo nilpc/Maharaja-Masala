@@ -212,7 +212,7 @@ export async function dispatchUpdate(
 
     if (needsHandover && activeChallenge) {
       const otp = await deliveryCode(
-        authSecretOf(env.AUTH_SECRET),
+        authSecretOf(env.AUTH_SECRET, env.ALLOW_DEV_OTP === "true"),
         orderId,
         String(row.challenge),
       );
@@ -234,8 +234,16 @@ export async function dispatchUpdate(
     } else {
       status = "Skipped";
     }
-  } catch {
+  } catch (err) {
     status = "Failed";
+    console.warn(
+      JSON.stringify({
+        event: "mail_dispatch_failed",
+        orderId,
+        revision,
+        reason: err instanceof Error ? err.message : "unknown",
+      }),
+    );
   }
 
   const attempts = Number(row.attempts || 0) + 1;

@@ -99,7 +99,7 @@ export function EnquiryForm({
           </p>
           <p>
             The Maharaja team will use your email to respond.{" "}
-            <Link href="/privacy" className="line">
+            <Link href="/privacy" prefetch={false} className="line">
               Privacy information
             </Link>
           </p>

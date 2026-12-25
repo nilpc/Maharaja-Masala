@@ -74,6 +74,7 @@ export function SearchModal() {
             <Link
               key={p.id}
               href={`/products/${p.id}`}
+              prefetch={false}
               className="result"
               onClick={() => {
                 addSearch(query);

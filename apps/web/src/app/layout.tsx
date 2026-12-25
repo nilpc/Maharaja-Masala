@@ -36,12 +36,35 @@ const cormorant = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://maharaja-masala-web.nilpc06.workers.dev"),
   title: {
     default: "Spices from Silchar, Assam | Maharaja Masala",
     template: "%s | Maharaja Masala",
   },
   description:
     "Explore Maharaja Masala ground spices, whole seeds, dry chillies and Maharaja Besan from Star Food Udyog in Silchar, Assam.",
+  openGraph: {
+    type: "website",
+    siteName: "Maharaja Masala",
+    title: "Spices from Silchar, Assam | Maharaja Masala",
+    description:
+      "Ground spices, whole seeds, dry chillies and Maharaja Besan packed in Silchar, Assam for home and wholesale quotes.",
+    images: [
+      {
+        url: "/images/motion-poster.webp?v=2",
+        width: 1280,
+        height: 720,
+        alt: "Maharaja Masala spice packs from Silchar, Assam",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Spices from Silchar, Assam | Maharaja Masala",
+    description:
+      "Ground spices, whole seeds, dry chillies and Maharaja Besan packed in Silchar, Assam.",
+    images: ["/images/motion-poster.webp?v=2"],
+  },
 };
 
 export default function RootLayout({

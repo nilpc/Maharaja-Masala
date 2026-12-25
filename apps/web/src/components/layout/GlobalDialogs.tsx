@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { formatDateIN } from "@maharaja/shared";
 import { useStore } from "@/context/StoreContext";
@@ -29,10 +29,23 @@ export function GlobalDialogs() {
     zoomModal,
     closeZoomModal,
     toast,
+    showToast,
   } = useStore();
 
   const handoverRef = useRef<HTMLDialogElement>(null);
   const zoomRef = useRef<HTMLDialogElement>(null);
+  const [pastHero, setPastHero] = useState(pathname !== "/");
+
+  useEffect(() => {
+    if (pathname !== "/") {
+      setPastHero(true);
+      return;
+    }
+    const update = () => setPastHero(window.scrollY > 420);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [pathname]);
 
   useEffect(() => {
     const el = handoverRef.current;
@@ -47,6 +60,16 @@ export function GlobalDialogs() {
     if (zoomModal && !el.open) el.showModal();
     else if (!zoomModal && el.open) el.close();
   }, [zoomModal]);
+
+  const copyCode = async () => {
+    if (!handoverModal) return;
+    try {
+      await navigator.clipboard.writeText(handoverModal.code);
+      showToast("Delivery code copied.");
+    } catch {
+      showToast("Select and copy the 6-digit code manually.");
+    }
+  };
 
   return (
     <>
@@ -88,15 +111,10 @@ export function GlobalDialogs() {
         <h2 id="dt">{handoverModal?.title || "Delivery code"}</h2>
         {handoverModal && (
           <div>
-            <h2
-              style={{
-                letterSpacing: "0.22em",
-                color: "var(--wine)",
-                fontFamily: "var(--font-dm), sans-serif",
-              }}
-            >
-              {handoverModal.code}
-            </h2>
+            <p className="handover-code">{handoverModal.code}</p>
+            <button type="button" className="line" onClick={copyCode}>
+              Copy code
+            </button>
             <p>
               Valid until {formatDateIN(handoverModal.until, true)}. Share this
               code only at handover when paying cash to your delivery partner.
@@ -140,7 +158,7 @@ export function GlobalDialogs() {
         )}
       </dialog>
 
-      {cartCount > 0 && SUMMARY_PATHS.has(pathname) && (
+      {cartCount > 0 && SUMMARY_PATHS.has(pathname) && pastHero && (
         <button
           id="bagSummary"
           type="button"

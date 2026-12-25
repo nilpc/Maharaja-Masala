@@ -148,8 +148,30 @@ export default function HomePage() {
       </section>
 
       <section className="reviews center">
-        <SectionHeading eyebrow="Customer reviews" title="From your kitchen" />
-        <p>Verified customer reviews will appear here after completed orders.</p>
+        <div className="wrap">
+          <SectionHeading
+            eyebrow="Quality & assurance"
+            title="Packed honestly in Silchar"
+          />
+          <div className="assurance-grid">
+            <div>
+              <b>FSSAI licensed</b>
+              <span>Lic. No. 10322025000151</span>
+            </div>
+            <div>
+              <b>Small-batch milling</b>
+              <span>Freshly ground at Star Food Udyog, Kathal Road</span>
+            </div>
+            <div>
+              <b>Zero added colour</b>
+              <span>Pure whole seeds, dry chillies &amp; ground powders</span>
+            </div>
+            <div>
+              <b>Quote before COD</b>
+              <span>Approve itemized pricing before cash handover</span>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section className="wrap section faq" id="faq">

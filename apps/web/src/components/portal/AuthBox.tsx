@@ -108,77 +108,95 @@ export function AuthBox({ onSuccess }: { onSuccess?: () => void }) {
     }
   };
 
+  const googleOnly = session?.emailLogin === false && Boolean(session?.clientId);
+
   return (
     <div className="ops-box" style={{ maxWidth: 480 }}>
       <h2>Sign in</h2>
-      <p>
-        Verify your email with a one-time code or continue with Google to track
-        quotes and place requests.
-      </p>
-
-      {step === "start" ? (
-        <form id="start" onSubmit={sendCode}>
-          <label>
-            Email address
-            <input
-              name="email"
-              type="email"
-              required
-              autoComplete="email"
-              maxLength={254}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          <button
-            type="submit"
-            className="cta"
-            disabled={busy || session?.emailLogin === false}
-            style={{ marginTop: 12 }}
-          >
-            {busy ? "Sending…" : "Send sign-in code"}
-          </button>
-        </form>
-      ) : (
-        <form id="verify" onSubmit={verifyCode}>
-          <label>
-            6-digit code sent to {email}
-            <input
-              name="code"
-              type="text"
-              inputMode="numeric"
-              required
-              pattern="\d{6}"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </label>
-          <div className="pair" style={{ marginTop: 12 }}>
-            <button type="submit" className="cta" disabled={busy}>
-              {busy ? "Verifying…" : "Verify & continue"}
-            </button>
-            <button
-              type="button"
-              className="line"
-              onClick={() => {
-                setStep("start");
-                setCode("");
-              }}
-            >
-              Change email
-            </button>
-          </div>
-        </form>
-      )}
-
-      {session?.clientId && (
-        <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid var(--edge)" }}>
-          <p style={{ marginTop: 0, fontSize: 14, color: "var(--muted)" }}>
-            Or continue with Google (required for seller &amp; delivery partner consoles):
+      {googleOnly ? (
+        <>
+          <p>
+            Continue with Google to track quotes, manage wholesale requests, or
+            open seller &amp; delivery partner consoles.
           </p>
-          <div ref={googleBtnRef} />
-        </div>
+          <div ref={googleBtnRef} style={{ marginTop: 14 }} />
+          <p style={{ marginTop: 14, marginBottom: 0, fontSize: 13, color: "var(--muted)" }}>
+            Email verification codes activate automatically once outbound email
+            is configured.
+          </p>
+        </>
+      ) : (
+        <>
+          <p>
+            Verify your email with a one-time code or continue with Google to
+            track quotes and place requests.
+          </p>
+
+          {step === "start" ? (
+            <form id="start" onSubmit={sendCode}>
+              <label>
+                Email address
+                <input
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  maxLength={254}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+              <button
+                type="submit"
+                className="cta"
+                disabled={busy || session?.emailLogin === false}
+                style={{ marginTop: 12 }}
+              >
+                {busy ? "Sending…" : "Send sign-in code"}
+              </button>
+            </form>
+          ) : (
+            <form id="verify" onSubmit={verifyCode}>
+              <label>
+                6-digit code sent to {email}
+                <input
+                  name="code"
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  pattern="\d{6}"
+                  maxLength={6}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                />
+              </label>
+              <div className="pair" style={{ marginTop: 12 }}>
+                <button type="submit" className="cta" disabled={busy}>
+                  {busy ? "Verifying…" : "Verify & continue"}
+                </button>
+                <button
+                  type="button"
+                  className="line"
+                  onClick={() => {
+                    setStep("start");
+                    setCode("");
+                  }}
+                >
+                  Change email
+                </button>
+              </div>
+            </form>
+          )}
+
+          {session?.clientId && (
+            <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid var(--edge)" }}>
+              <p style={{ marginTop: 0, fontSize: 14, color: "var(--muted)" }}>
+                Or continue with Google (required for seller &amp; delivery partner consoles):
+              </p>
+              <div ref={googleBtnRef} />
+            </div>
+          )}
+        </>
       )}
 
       {info && (

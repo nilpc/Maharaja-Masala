@@ -817,9 +817,9 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     await buyer.click(`details.work-item[data-record="${orderId}"] > summary`);
     await buyer.click(`button[data-handover="${orderId}"]`);
     await buyer.waitFor(
-      `/^\\d{6}$/.test((document.querySelector("dialog[open] h2:not(#dt)")?.innerText || "").trim())`,
+      `/^\\d{6}$/.test((document.querySelector("dialog[open] .handover-code")?.innerText || "").trim())`,
     );
-    const handoverOtp = (await buyer.text("dialog[open] h2:not(#dt)")).trim();
+    const handoverOtp = (await buyer.text("dialog[open] .handover-code")).trim();
     assert.match(handoverOtp, /^\d{6}$/);
 
     await partner.fill(jobSel + ' input[name="recipient"]', "Ananya Das");

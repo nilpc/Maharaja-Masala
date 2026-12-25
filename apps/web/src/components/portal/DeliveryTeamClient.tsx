@@ -40,7 +40,18 @@ export function DeliveryTeamClient() {
     void load();
   }, [load]);
 
-  if (!session?.user) {
+  if (session === null) {
+    return (
+      <section className="wrap section page">
+        <SectionHeading eyebrow="Seller console" title="Delivery team" level={1} />
+        <p role="status" style={{ color: "var(--muted)" }}>
+          Checking your session…
+        </p>
+      </section>
+    );
+  }
+
+  if (!session.user) {
     return (
       <section className="wrap section page">
         <SectionHeading eyebrow="Seller console" title="Delivery team" level={1} />

@@ -22,7 +22,9 @@ export async function apiFetch<T = any>(
   const data = isJson ? await res.json().catch(() => null) : null;
   if (!res.ok) {
     throw new ApiError(
-      data?.message || "Unable to complete this request. Please try again.",
+      data?.error ||
+        data?.message ||
+        "Unable to complete this request. Please try again.",
       res.status,
     );
   }
@@ -38,7 +40,7 @@ export async function apiPaged<T = any>(
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     throw new ApiError(
-      data?.message || "Unable to load records. Please try again.",
+      data?.error || data?.message || "Unable to load records. Please try again.",
       res.status,
     );
   }

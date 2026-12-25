@@ -432,4 +432,48 @@ test("cf-api full D1-only (+ optional R2) + COD + PDF/XLSX + Cron integration", 
     assert.equal(typeof ok.data.reminded, "number");
     assert.equal(typeof ok.data.retried, "number");
   }
+
+  // 12. Security hardening checks (CSRF Origin, X-Forwarded-Host, 415, 413, error+message)
+  {
+    const spoof = await fetch(`${BASE}/api/enquiries`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil.example",
+        "X-Forwarded-Host": "evil.example",
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(spoof.status, 403);
+    const spoofJson = await spoof.json();
+    assert.ok(spoofJson.error && spoofJson.message);
+    assert.equal(spoofJson.error, spoofJson.message);
+
+    const noOrigin = await fetch(`${BASE}/api/enquiries`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(noOrigin.status, 403);
+
+    const nonJson = await fetch(`${BASE}/api/enquiries`, {
+      method: "POST",
+      headers: {
+        Origin: "http://127.0.0.1:8788",
+        "Content-Type": "text/plain",
+      },
+      body: "hello",
+    });
+    assert.equal(nonJson.status, 415);
+
+    const oversized = await fetch(`${BASE}/api/enquiries`, {
+      method: "POST",
+      headers: {
+        Origin: "http://127.0.0.1:8788",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ pad: "x".repeat(70_000) }),
+    });
+    assert.equal(oversized.status, 413);
+  }
 });

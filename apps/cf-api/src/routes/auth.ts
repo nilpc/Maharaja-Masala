@@ -3,6 +3,7 @@ import {
   authSecretOf,
   codeHash,
   randomOtp6,
+  randomTokenHex,
   sha256Hex,
   verifyGoogleIdToken,
 } from "../crypto";
@@ -14,6 +15,7 @@ import {
   clearCookie,
   emailOf,
   isId,
+  isLocalRequest,
   json,
   readJsonBody,
 } from "../http";
@@ -153,7 +155,7 @@ async function createSessionForUser(
 
   check(inserted, "Please sign in by email.", 403);
 
-  const sessionToken = crypto.randomUUID();
+  const sessionToken = randomTokenHex(32);
   const sessionDigest = await sha256Hex(sessionToken);
   const oldDigest = ctx.cookies.shop ? await sha256Hex(ctx.cookies.shop) : "";
   const nowIso = new Date().toISOString();
@@ -211,7 +213,7 @@ export async function handleAuthRoute(ctx: ReqCtx): Promise<Response | null> {
       ? ctx.cookies.googleNonce
       : crypto.randomUUID();
     const setCookies: string[] = [];
-    if (env.GOOGLE_CLIENT_ID || env.ALLOW_DEV_GOOGLE === "true") {
+    if (env.GOOGLE_CLIENT_ID || (env.ALLOW_DEV_GOOGLE === "true" && isLocalRequest(ctx))) {
       setCookies.push(buildCookie(req, "googleNonce", nonce, 3600));
     }
     const body: SessionResponse = {
@@ -259,7 +261,12 @@ export async function handleAuthRoute(ctx: ReqCtx): Promise<Response | null> {
     const body = await readJsonBody(req);
     const email = emailOf(body.email);
     const code = randomOtp6();
-    const digest = await codeHash(authSecretOf(env.AUTH_SECRET), email, code);
+    const isLocal = isLocalRequest(ctx);
+    const digest = await codeHash(
+      authSecretOf(env.AUTH_SECRET, env.ALLOW_DEV_OTP === "true" && isLocal),
+      email,
+      code,
+    );
     const nowIso = new Date().toISOString();
     const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
     const minuteAgo = new Date(Date.now() - 60_000).toISOString();
@@ -290,7 +297,7 @@ export async function handleAuthRoute(ctx: ReqCtx): Promise<Response | null> {
       check(false, "Email could not be delivered. Try again.", 503);
     }
     return json(
-      env.ALLOW_DEV_OTP === "true" && !env.RESEND_API_KEY
+      env.ALLOW_DEV_OTP === "true" && !env.RESEND_API_KEY && isLocal
         ? { ok: true, devCode: code }
         : { ok: true },
     );
@@ -304,7 +311,11 @@ export async function handleAuthRoute(ctx: ReqCtx): Promise<Response | null> {
     const code = String(body.code ?? "");
     check(/^\d{6}$/.test(code), "Enter all six digits.");
     const tenMinAgo = new Date(Date.now() - 600_000).toISOString();
-    const digest = await codeHash(authSecretOf(env.AUTH_SECRET), email, code);
+    const digest = await codeHash(
+      authSecretOf(env.AUTH_SECRET, env.ALLOW_DEV_OTP === "true" && isLocalRequest(ctx)),
+      email,
+      code,
+    );
 
     const verified = await env.DB.prepare(
       `UPDATE shop_codes
@@ -333,7 +344,11 @@ export async function handleAuthRoute(ctx: ReqCtx): Promise<Response | null> {
     let email: string;
     let hd: string | undefined;
 
-    if (env.ALLOW_DEV_GOOGLE === "true" && credential.startsWith("dev:")) {
+    if (
+      env.ALLOW_DEV_GOOGLE === "true" &&
+      isLocalRequest(ctx) &&
+      credential.startsWith("dev:")
+    ) {
       // Strictly local Miniflare test shortcut (never enabled in production)
       const [, devSub, devEmail] = credential.split(":");
       check(devSub && devEmail, fail, 401);

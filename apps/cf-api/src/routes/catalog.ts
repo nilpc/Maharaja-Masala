@@ -7,9 +7,9 @@ import { base64ToBytes, bytesToBase64 } from "../crypto";
 import { ensureCatalogSeeded, logAudit, parseJson } from "../db";
 import {
   check,
+  checkRateLimit,
   cleanText,
   json,
-  likePattern,
   pagedJson,
   parseOffset,
   readJsonBody,
@@ -246,6 +246,7 @@ export async function handleCatalogRoute(ctx: ReqCtx): Promise<Response | null> 
   }
 
   if (m === "GET" && p === "/api/coverage") {
+    await checkRateLimit(env, req, "coverage", 60, 60);
     const pin = url.searchParams.get("pin") || "";
     check(INDIAN_PIN_RE.test(pin), "Enter a six-digit PIN.");
     const row = await env.DB.prepare(
@@ -265,7 +266,7 @@ export async function handleCatalogRoute(ctx: ReqCtx): Promise<Response | null> 
 
   if (m === "POST" && p === "/api/seller/catalog") {
     const actor = await requireSeller(ctx);
-    const dto = await readJsonBody(req);
+    const dto = await readJsonBody(req, 1_600_000);
     const isEdit = typeof dto.id === "string" && dto.id.length > 0;
     const id = isEdit ? String(dto.id) : crypto.randomUUID();
     const data: Record<string, any> = {
@@ -408,10 +409,35 @@ export async function handleCatalogRoute(ctx: ReqCtx): Promise<Response | null> 
 
   if (m === "GET" && p === "/api/seller/customers") {
     await requireSeller(ctx);
-    const needle = likePattern(url.searchParams.get("q")).replace(/^\\%|\\$/g, "");
     const rawQ = String(url.searchParams.get("q") || "").toLowerCase();
     const offset = parseOffset(url.searchParams.get("offset"));
-    void needle;
+
+    if (!rawQ) {
+      const totalRow = await env.DB.prepare(
+        "SELECT COUNT(DISTINCT customer) AS cnt FROM shop_orders",
+      ).first<{ cnt: number }>();
+      const rows = await env.DB.prepare(
+        `SELECT c.id, c.email, c.profile, COUNT(o.id) AS orders, MAX(o.created) AS latest
+         FROM shop_customers c
+         JOIN shop_orders o ON c.id = o.customer
+         GROUP BY c.id
+         ORDER BY latest DESC, c.id ASC
+         LIMIT 50 OFFSET ?1`,
+      )
+        .bind(offset)
+        .all<Record<string, any>>();
+      const items = (rows.results || []).map((r) => {
+        const prof = parseJson<Record<string, any>>(r.profile, {});
+        return {
+          email: String(r.email),
+          name: prof.name || null,
+          city: prof.city || null,
+          orders: Number(r.orders),
+          latest: String(r.latest),
+        };
+      });
+      return pagedJson(items, Number(totalRow?.cnt || 0), offset);
+    }
 
     const rows = await env.DB.prepare(
       `SELECT c.id, c.email, c.profile, COUNT(o.id) AS orders, MAX(o.created) AS latest
@@ -422,7 +448,7 @@ export async function handleCatalogRoute(ctx: ReqCtx): Promise<Response | null> 
     ).all<Record<string, any>>();
 
     const matched = (rows.results || [])
-      .filter((r) => !rawQ || `${r.email}${r.profile}`.toLowerCase().includes(rawQ))
+      .filter((r) => `${r.email}${r.profile}`.toLowerCase().includes(rawQ))
       .map((r) => {
         const prof = parseJson<Record<string, any>>(r.profile, {});
         return {

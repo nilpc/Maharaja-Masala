@@ -171,10 +171,28 @@ export function parseCookies(header: string | null): Record<string, string> {
   return out;
 }
 
+function isLocalHostname(hostname: string): boolean {
+  return hostname === "127.0.0.1" || hostname === "localhost";
+}
+
+export function isLocalRequest(ctx: ReqCtx): boolean {
+  const host = ctx.url.hostname;
+  if (isLocalHostname(host)) return true;
+  if (host === "api.internal") {
+    const xfHost = ctx.req.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || "";
+    return /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(xfHost);
+  }
+  return false;
+}
+
 function isSecureRequest(req: Request): boolean {
-  const proto = req.headers.get("x-forwarded-proto");
-  if (proto) return proto.split(",")[0].trim() === "https";
-  return new URL(req.url).protocol === "https:";
+  const u = new URL(req.url);
+  if (u.hostname === "api.internal") {
+    const proto = req.headers.get("x-forwarded-proto");
+    if (proto) return proto.split(",")[0].trim().toLowerCase() === "https";
+    return true;
+  }
+  return u.protocol === "https:";
 }
 
 export function buildCookie(
@@ -234,15 +252,33 @@ export function pagedJson(
   });
 }
 
-export async function readJsonBody(req: Request): Promise<Record<string, any>> {
-  const ct = req.headers.get("content-type") || "";
-  if (!ct.toLowerCase().includes("application/json")) return {};
+const bodyEnc = new TextEncoder();
+
+export async function readJsonBody(
+  req: Request,
+  maxBytes = 65_536,
+): Promise<Record<string, any>> {
+  const ct = (req.headers.get("content-type") || "").toLowerCase();
+  if (!ct.includes("application/json")) {
+    throw new AppError("JSON request body required.", 415);
+  }
+  const cl = Number(req.headers.get("content-length") || "0");
+  if (Number.isFinite(cl) && cl > maxBytes) {
+    throw new AppError("Request payload too large.", 413);
+  }
+  const text = await req.text();
+  if (bodyEnc.encode(text).length > maxBytes) {
+    throw new AppError("Request payload too large.", 413);
+  }
+  if (!text.trim()) return {};
   try {
-    const body = await req.json();
-    return body && typeof body === "object" && !Array.isArray(body)
-      ? (body as Record<string, any>)
-      : {};
-  } catch {
+    const body = JSON.parse(text);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new AppError("Invalid JSON request body.", 400);
+    }
+    return body as Record<string, any>;
+  } catch (err) {
+    if (err instanceof AppError) throw err;
     throw new AppError("Invalid JSON request body.", 400);
   }
 }
@@ -252,46 +288,45 @@ export function assertSameOrigin(ctx: ReqCtx): void {
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return;
   if (ctx.url.pathname === "/api/internal/cron") return;
 
+  const isLocal = isLocalRequest(ctx);
   const allowed = new Set<string>();
-  allowed.add(ctx.url.origin.toLowerCase());
-  const xfHost = ctx.req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const xfProto =
-    ctx.req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
-    ctx.url.protocol.replace(":", "");
-  if (xfHost) allowed.add(`${xfProto}://${xfHost}`.toLowerCase());
+  if (ctx.url.hostname !== "api.internal") {
+    allowed.add(ctx.url.origin.toLowerCase());
+  }
   if (ctx.env.APP_ORIGIN) {
     for (const o of ctx.env.APP_ORIGIN.split(",")) {
       const trimmed = o.trim().replace(/\/+$/, "").toLowerCase();
       if (trimmed) allowed.add(trimmed);
     }
   }
-  // Allow localhost / 127.0.0.1 variants only when the request itself targets localhost
-  const isLocalTarget =
-    ctx.url.hostname === "127.0.0.1" ||
-    ctx.url.hostname === "localhost" ||
-    (ctx.url.hostname === "api.internal" &&
-      Boolean(xfHost && /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(xfHost)));
-  if (isLocalTarget) {
-    const originHeader = ctx.req.headers.get("origin");
-    if (originHeader && /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(originHeader)) {
-      return;
-    }
-  }
 
   const origin = ctx.req.headers.get("origin");
   if (origin) {
+    if (isLocal && /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin)) {
+      return;
+    }
     check(allowed.has(origin.toLowerCase()), "Cross-site request blocked.", 403);
     return;
   }
+
   const referer = ctx.req.headers.get("referer");
   if (referer) {
     try {
       const refOrigin = new URL(referer).origin.toLowerCase();
+      if (isLocal && /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(refOrigin)) {
+        return;
+      }
       check(allowed.has(refOrigin), "Cross-site request blocked.", 403);
+      return;
     } catch {
       throw new AppError("Cross-site request blocked.", 403);
     }
   }
+
+  const secFetchSite = (ctx.req.headers.get("sec-fetch-site") || "").toLowerCase();
+  if (secFetchSite === "same-origin") return;
+
+  throw new AppError("Cross-site request blocked.", 403);
 }
 
 export async function checkRateLimit(
@@ -302,10 +337,13 @@ export async function checkRateLimit(
   windowSec: number,
   extraKey = "",
 ): Promise<void> {
+  const host = new URL(req.url).hostname;
+  const cfIp = req.headers.get("cf-connecting-ip")?.trim();
   const ip =
-    req.headers.get("cf-connecting-ip") ||
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "local";
+    cfIp ||
+    (isLocalHostname(host)
+      ? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local"
+      : "unknown");
   const bucket = `${name}:${ip}:${extraKey}`.slice(0, 180);
   const nowIso = new Date().toISOString();
   const untilIso = new Date(Date.now() + windowSec * 1000).toISOString();

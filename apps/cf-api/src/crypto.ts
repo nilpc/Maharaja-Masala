@@ -8,6 +8,12 @@ export function toHex(bytes: Uint8Array): string {
   return out;
 }
 
+export function randomTokenHex(byteLength = 32): string {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  return toHex(bytes);
+}
+
 export async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", enc.encode(value));
   return toHex(new Uint8Array(digest));
@@ -59,9 +65,10 @@ export function randomOtp6(): string {
   return String(100000 + (n % 900000));
 }
 
-export function authSecretOf(envSecret?: string): string {
-  if (envSecret && envSecret.length >= 16) return envSecret;
-  return "local-dev-insecure-maharaja-secret";
+export function authSecretOf(envSecret?: string, allowDevFallback = false): string {
+  if (envSecret && envSecret.length >= 32) return envSecret;
+  if (allowDevFallback) return "local-dev-only-insecure-secret-000";
+  throw new Error("AUTH_SECRET is not configured.");
 }
 
 export function codeHash(
@@ -120,12 +127,14 @@ export interface GooglePayload {
   aud?: string;
   iss?: string;
   exp?: number;
+  nbf?: number;
   hd?: string;
 }
 
 interface JwkKey extends JsonWebKey {
   kid?: string;
   alg?: string;
+  use?: string;
 }
 
 let cachedJwks: { expiresAt: number; keys: JwkKey[] } | null = null;
@@ -171,15 +180,16 @@ export async function verifyGoogleIdToken(
   if (payload.aud !== expectedClientId) return null;
   const nowSec = Math.floor(Date.now() / 1000);
   if (typeof payload.exp !== "number" || payload.exp <= nowSec) return null;
+  if (typeof payload.nbf === "number" && payload.nbf > nowSec + 60) return null;
   if (payload.email_verified !== true || !payload.sub || !payload.email) {
     return null;
   }
 
   let keys = await fetchGoogleJwks(false);
-  let jwk = keys.find((k) => k.kid === header.kid);
+  let jwk = keys.find((k) => k.kid === header.kid && (!k.use || k.use === "sig"));
   if (!jwk) {
     keys = await fetchGoogleJwks(true);
-    jwk = keys.find((k) => k.kid === header.kid);
+    jwk = keys.find((k) => k.kid === header.kid && (!k.use || k.use === "sig"));
   }
   if (!jwk) return null;
 

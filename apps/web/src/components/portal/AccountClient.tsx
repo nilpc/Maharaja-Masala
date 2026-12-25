@@ -246,7 +246,18 @@ export function AccountClient() {
     showToast(all ? "Signed out of all devices." : "Signed out.");
   };
 
-  if (!session?.user) {
+  if (session === null) {
+    return (
+      <section className="wrap section page">
+        <SectionHeading eyebrow="Your account" title="Orders & preferences" level={1} />
+        <p role="status" style={{ color: "var(--muted)" }}>
+          Checking your session…
+        </p>
+      </section>
+    );
+  }
+
+  if (!session.user) {
     return (
       <section className="wrap section page">
         <SectionHeading eyebrow="Your account" title="Sign in to track orders" level={1} />

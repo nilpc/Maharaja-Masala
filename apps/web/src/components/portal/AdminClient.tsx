@@ -216,7 +216,18 @@ export function AdminClient() {
     }
   }, [loadOrders, loadReport, session?.user?.seller, view]);
 
-  if (!session?.user) {
+  if (session === null) {
+    return (
+      <section className="wrap section page">
+        <SectionHeading eyebrow="Seller console" title="Store operations" level={1} />
+        <p role="status" style={{ color: "var(--muted)" }}>
+          Checking your session…
+        </p>
+      </section>
+    );
+  }
+
+  if (!session.user) {
     return (
       <section className="wrap section page">
         <SectionHeading eyebrow="Seller console" title="Sign in as seller" level={1} />

@@ -48,7 +48,7 @@ export function BagDrawer() {
             <div key={p.id} className="lineitem">
               <img src={productImageUrl(p)} alt={p.name} />
               <div>
-                <Link href={`/products/${p.id}`} onClick={() => setBagOpen(false)}>
+                <Link href={`/products/${p.id}`} prefetch={false} onClick={() => setBagOpen(false)}>
                   <b>{p.name}</b>
                 </Link>
                 <div>{p.size}</div>
@@ -69,7 +69,7 @@ export function BagDrawer() {
             </div>
           ))}
           <p>Pricing and delivery confirmed by the seller.</p>
-          <Link href="/cart" className="cta" onClick={() => setBagOpen(false)}>
+          <Link href="/cart" prefetch={false} className="cta" onClick={() => setBagOpen(false)}>
             Review request <Icon name="arrow" />
           </Link>
         </>
@@ -78,6 +78,7 @@ export function BagDrawer() {
           <p>Your bag is empty.</p>
           <Link
             href="/products"
+            prefetch={false}
             className="cta"
             onClick={() => setBagOpen(false)}
           >

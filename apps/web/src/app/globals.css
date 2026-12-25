@@ -66,7 +66,9 @@
     cursor: default;
   }
 
-  button:active:not(:disabled) {
+  .cta:active:not(:disabled),
+  .add:active:not(:disabled),
+  .packs button:active:not(:disabled) {
     transform: scale(0.97);
   }
 
@@ -349,6 +351,11 @@
   .site-header nav svg {
     width: 15px;
     height: 15px;
+    transition: transform 0.2s;
+  }
+
+  .site-header nav button[aria-expanded="true"] svg {
+    transform: rotate(180deg);
   }
 
   .site-header nav > a,
@@ -380,6 +387,7 @@
   .site-header nav :hover,
   .site-header nav .active,
   .actions > *:hover,
+  .actions > a.active,
   .card a:hover,
   .liked {
     color: var(--wine);
@@ -393,17 +401,20 @@
     position: relative;
   }
 
-  #count {
+  #count,
+  .badge-dot {
     position: absolute;
     right: -1px;
     top: 0;
     font-size: 11px;
     line-height: 19px;
     min-width: 19px;
+    padding-inline: 4px;
     text-align: center;
     color: #ffffff;
     background: var(--wine);
     border-radius: 22px;
+    font-variant-numeric: tabular-nums;
   }
 
   .mobile-only {
@@ -2014,6 +2025,58 @@
     color: #8a171b;
     font-weight: 600;
   }
+
+  .step b,
+  #selectedPacks,
+  .packRow input,
+  .handover-code {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .handover-code {
+    font: 700 clamp(28px, 5vw, 38px) / 1.2 var(--font-dm), sans-serif;
+    letter-spacing: 0.22em;
+    color: var(--wine);
+    margin: 8px 0 14px;
+  }
+
+  .bulk-cat {
+    margin: 28px 0 6px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--wine);
+    font: 600 22px / 1.2 var(--font-cg), Georgia, serif;
+    color: var(--wine);
+  }
+
+  .assurance-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+    margin-top: 28px;
+    text-align: center;
+  }
+
+  .assurance-grid > div {
+    padding: 20px 16px;
+    background: var(--paper);
+    border: 1px solid #dfd1bd;
+    border-radius: 12px;
+  }
+
+  .assurance-grid b {
+    display: block;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--wine);
+    margin-bottom: 4px;
+  }
+
+  .assurance-grid span {
+    display: block;
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
 }
 
 @keyframes enter {
@@ -2030,8 +2093,7 @@
 }
 
 @media (max-width: 1050px) {
-  .site-header nav,
-  .actions a[href="/account"] {
+  .site-header nav {
     display: none;
   }
   .mobile-only {
@@ -2064,6 +2126,9 @@
   .benefits > div + div {
     border: none;
     justify-content: start;
+  }
+  .assurance-grid {
+    grid-template-columns: 1fr 1fr;
   }
   .card .buy {
     flex-direction: column;
@@ -2333,6 +2398,9 @@
     bottom: 12px;
     font-size: 14px;
     padding: 10px 18px;
+  }
+  #toast {
+    bottom: 84px;
   }
   dialog {
     padding: 36px 18px;

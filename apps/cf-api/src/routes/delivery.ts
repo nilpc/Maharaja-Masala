@@ -9,11 +9,12 @@ import {
   AppError,
   check,
   checkOrderVersion,
+  checkRateLimit,
   cleanReason,
-  cleanText,
   deliveryWindow,
   emailOf,
   isId,
+  isLocalRequest,
   json,
   pagedJson,
   parseOffset,
@@ -208,7 +209,10 @@ async function handleManualDelivery(
         .first<{ challenge: string }>();
       const expectedCode = chRow?.challenge
         ? await deliveryCode(
-            authSecretOf(ctx.env.AUTH_SECRET),
+            authSecretOf(
+              ctx.env.AUTH_SECRET,
+              ctx.env.ALLOW_DEV_OTP === "true" && isLocalRequest(ctx),
+            ),
             order.id,
             chRow.challenge,
           )
@@ -453,6 +457,7 @@ export async function handleDeliveryRoute(
 
   if (m === "POST" && p === "/api/partner/deliveries") {
     const user = await requirePartner(ctx);
+    await checkRateLimit(env, req, "partner_delivery", 60, 600, user.id);
     return handleManualDelivery(ctx, user.id);
   }
 

@@ -9,6 +9,7 @@ import {
   deliveryWindow,
   details,
   isId,
+  isLocalRequest,
   json,
   normalize,
   orderLines,
@@ -39,6 +40,47 @@ const SELLER_STATUSES = [
 
 function jsonDeepEqual(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+async function fetchUpdatesForOrders(
+  db: D1Database,
+  orderIds: string[],
+  mode: "timeline" | "notices",
+): Promise<Map<string, Array<Record<string, any>>>> {
+  const map = new Map<string, Array<Record<string, any>>>();
+  if (orderIds.length === 0) return map;
+  const cols =
+    mode === "timeline"
+      ? "order_id, event AS label, created AS at"
+      : "order_id, event, delivery, revision";
+  for (let i = 0; i < orderIds.length; i += 80) {
+    const chunk = orderIds.slice(i, i + 80);
+    const placeholders = chunk.map((_, idx) => `?${idx + 1}`).join(",");
+    const res = await db
+      .prepare(
+        `SELECT ${cols} FROM shop_updates WHERE order_id IN (${placeholders}) ORDER BY revision DESC`,
+      )
+      .bind(...chunk)
+      .all<Record<string, any>>();
+    for (const row of res.results || []) {
+      const id = String(row.order_id);
+      let list = map.get(id);
+      if (!list) {
+        list = [];
+        map.set(id, list);
+      }
+      if (mode === "timeline") {
+        list.push({ label: row.label, at: row.at });
+      } else {
+        list.push({
+          event: row.event,
+          delivery: row.delivery,
+          revision: row.revision,
+        });
+      }
+    }
+  }
+  return map;
 }
 
 function buildQuoteTerms(
@@ -148,54 +190,67 @@ export async function handleOrdersRoute(ctx: ReqCtx): Promise<Response | null> {
     const offset = parseOffset(url.searchParams.get("offset"));
     const q = String(url.searchParams.get("q") || "").toLowerCase().replace(/^mm-/, "");
 
-    const rows = await env.DB.prepare(
-      "SELECT * FROM shop_orders WHERE customer = ?1 ORDER BY created DESC, id ASC",
-    )
-      .bind(user.id)
-      .all<Record<string, any>>();
+    let total: number;
+    let page: ReturnType<typeof hydrateOrderRow>[];
+    if (!q) {
+      const totalRow = await env.DB.prepare(
+        "SELECT COUNT(*) AS cnt FROM shop_orders WHERE customer = ?1",
+      )
+        .bind(user.id)
+        .first<{ cnt: number }>();
+      const rows = await env.DB.prepare(
+        "SELECT * FROM shop_orders WHERE customer = ?1 ORDER BY created DESC, id ASC LIMIT ?2 OFFSET ?3",
+      )
+        .bind(user.id, size, offset)
+        .all<Record<string, any>>();
+      total = Number(totalRow?.cnt || 0);
+      page = (rows.results || []).map((r) => hydrateOrderRow(r)!);
+    } else {
+      const rows = await env.DB.prepare(
+        "SELECT * FROM shop_orders WHERE customer = ?1 ORDER BY created DESC, id ASC",
+      )
+        .bind(user.id)
+        .all<Record<string, any>>();
+      const matched = (rows.results || [])
+        .map((r) => hydrateOrderRow(r)!)
+        .filter((o) =>
+          `${o.id}${JSON.stringify(o.lines)}${o.status}${o.created.slice(0, 10)}`
+            .toLowerCase()
+            .includes(q),
+        );
+      total = matched.length;
+      page = matched.slice(offset, offset + size);
+    }
 
-    const matched = (rows.results || [])
-      .map((r) => hydrateOrderRow(r)!)
-      .filter((o) => {
-        if (!q) return true;
-        return `${o.id}${JSON.stringify(o.lines)}${o.status}${o.created.slice(0, 10)}`
-          .toLowerCase()
-          .includes(q);
-      });
-
-    const page = matched.slice(offset, offset + size);
-    const items = await Promise.all(
-      page.map(async (o) => {
-        const up = await env.DB.prepare(
-          "SELECT event AS label, created AS at FROM shop_updates WHERE order_id = ?1 ORDER BY revision DESC",
-        )
-          .bind(o.id)
-          .all<Record<string, any>>();
-        return {
-          id: o.id,
-          quotes: o.quotes,
-          discussion: o.discussion,
-          reschedule: o.reschedule,
-          payments: o.payments,
-          created: o.created,
-          updated: o.updated,
-          lines: o.lines,
-          status: o.status,
-          price: o.price,
-          tracking: o.tracking,
-          contact: o.contact,
-          cancellation: o.cancellation,
-          revision: o.revision,
-          mock_shipment: o.mock_shipment,
-          manual_workflow: o.manual_workflow,
-          quote_window: o.quote_window,
-          manual_shipment: o.manual_shipment,
-          timeline: up.results || [],
-        };
-      }),
+    const orderList = page.filter((o): o is NonNullable<typeof o> => Boolean(o));
+    const timelines = await fetchUpdatesForOrders(
+      env.DB,
+      orderList.map((o) => o.id),
+      "timeline",
     );
+    const items = orderList.map((o) => ({
+      id: o.id,
+      quotes: o.quotes,
+      discussion: o.discussion,
+      reschedule: o.reschedule,
+      payments: o.payments,
+      created: o.created,
+      updated: o.updated,
+      lines: o.lines,
+      status: o.status,
+      price: o.price,
+      tracking: o.tracking,
+      contact: o.contact,
+      cancellation: o.cancellation,
+      revision: o.revision,
+      mock_shipment: o.mock_shipment,
+      manual_workflow: o.manual_workflow,
+      quote_window: o.quote_window,
+      manual_shipment: o.manual_shipment,
+      timeline: timelines.get(o.id) || [],
+    }));
 
-    return pagedJson(items, matched.length, offset);
+    return pagedJson(items, total, offset);
   }
 
   if (m === "POST" && p === "/api/orders") {
@@ -312,6 +367,7 @@ export async function handleOrdersRoute(ctx: ReqCtx): Promise<Response | null> {
 
   if (m === "GET" && /^\/api\/orders\/[^/]+\/handover$/.test(p)) {
     const user = await required(ctx);
+    await checkRateLimit(env, req, "handover", 30, 600, user.id);
     const id = p.split("/")[3];
     check(isId(id));
     const row = await env.DB.prepare("SELECT * FROM shop_orders WHERE id = ?1")
@@ -331,7 +387,10 @@ export async function handleOrdersRoute(ctx: ReqCtx): Promise<Response | null> {
     );
     return json({
       code: await deliveryCode(
-        authSecretOf(env.AUTH_SECRET),
+        authSecretOf(
+          env.AUTH_SECRET,
+          env.ALLOW_DEV_OTP === "true" && isLocalRequest(ctx),
+        ),
         id,
         order.challenge,
       ),
@@ -545,20 +604,16 @@ export async function handleOrdersRoute(ctx: ReqCtx): Promise<Response | null> {
       });
 
     const page = matched.slice(offset, offset + 50);
-    const items = await Promise.all(
-      page.map(async ({ order: o, email }) => {
-        const notices = await env.DB.prepare(
-          "SELECT event, delivery, revision FROM shop_updates WHERE order_id = ?1 ORDER BY revision DESC",
-        )
-          .bind(o.id)
-          .all<Record<string, any>>();
-        return {
-          ...o,
-          notices: notices.results || [],
-          email,
-        };
-      }),
+    const noticesMap = await fetchUpdatesForOrders(
+      env.DB,
+      page.map(({ order }) => order.id),
+      "notices",
     );
+    const items = page.map(({ order: o, email }) => ({
+      ...o,
+      notices: noticesMap.get(o.id) || [],
+      email,
+    }));
 
     if (url.searchParams.get("summary") !== "1") {
       return pagedJson(items, matched.length, offset);

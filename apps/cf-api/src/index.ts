@@ -138,12 +138,13 @@ export default {
       }
 
       if (ctx.url.pathname.startsWith("/api/")) {
-        return json({ error: "API route not found." }, { status: 404 });
+        const msg = "API route not found.";
+        return json({ error: msg, message: msg }, { status: 404 });
       }
-      return json({ error: "Not found." }, { status: 404 });
+      return json({ error: "Not found.", message: "Not found." }, { status: 404 });
     } catch (err) {
       if (err instanceof AppError) {
-        return json({ error: err.message }, { status: err.status });
+        return json({ error: err.message, message: err.message }, { status: err.status });
       }
       console.error(
         JSON.stringify({
@@ -152,7 +153,8 @@ export default {
           message: err instanceof Error ? err.message : String(err),
         }),
       );
-      return json({ error: "Something went wrong. Please try again." }, { status: 500 });
+      const msg = "Something went wrong. Please try again.";
+      return json({ error: msg, message: msg }, { status: 500 });
     }
   },
 
