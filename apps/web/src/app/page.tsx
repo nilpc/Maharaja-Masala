@@ -96,16 +96,18 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="wrap section wholesale-note">
-        <div>
-          <small>For shops and restaurants</small>
-          <h2>From a single pouch<br/>to a <em>full case.</em></h2>
-          <p>Mix pack sizes and request a single price for your entire order, including delivery.</p>
-          <Link href="/bulk" prefetch={false} className="cta">Build a wholesale quote <Icon name="arrow" /></Link>
+      <section className="wholesale-banner">
+        <div className="wrap section wholesale-note">
+          <div>
+            <small>For shops and restaurants</small>
+            <h2>From a single pouch<br/>to a <em>full case.</em></h2>
+            <p>Mix pack sizes and request a single price for your entire order, including delivery.</p>
+            <Link href="/bulk" prefetch={false} className="cta">Build a wholesale quote <Icon name="arrow" /></Link>
+          </div>
+          <Link href="/bulk" prefetch={false} className="case-art" aria-label="See wholesale pack sizes">
+            {["guntur","teja","besan"].map((id) => <img key={id} src={"/images/"+id+"480.webp"} alt="" loading="lazy" />)}
+          </Link>
         </div>
-        <Link href="/bulk" prefetch={false} className="case-art" aria-label="See wholesale pack sizes">
-          {["guntur","teja","besan"].map((id) => <img key={id} src={"/images/"+id+"480.webp"} alt="" loading="lazy" />)}
-        </Link>
       </section>
 
       <section className="wrap section center" id="recipes">

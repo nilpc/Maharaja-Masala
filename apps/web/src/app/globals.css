@@ -503,7 +503,7 @@
     position: relative;
     isolation: isolate;
     color: var(--paper);
-    background: #200e08;
+    background: #260e09;
     overflow: hidden;
   }
 
@@ -949,7 +949,7 @@
   }
 
   .banner::after {
-    background: linear-gradient(90deg, #210805ed, #2e0a05b8 38%, transparent 73%);
+    background: linear-gradient(90deg, #240b08f2, #35100ad6 35%, #45160724 76%), linear-gradient(0deg,#3a120a40,transparent 45%);
   }
 
   .spread h1,
@@ -2268,7 +2268,7 @@
     height: 290px;
   }
   .banner::after {
-    background: linear-gradient(transparent 110px, #200e08 289px);
+    background: linear-gradient(#43120710 75px, #260e09c9 205px, #260e09 290px);
   }
   .banner h2,
   .banner p,
@@ -2471,9 +2471,43 @@ html { scroll-padding-top: 90px; }
 .card h2,.card h3{font-family:var(--font-cg);font-size:clamp(22px,2.15vw,35px);line-height:1.12;margin-top:18px}
 .banner.royal-pantry::before{background-image:url('/images/spices.webp');background-position:center 48%}
 .banner.royal-pantry .wrap{padding-block:clamp(50px,6vw,92px)}
-.wholesale-note{display:grid;grid-template-columns:44% 56%;align-items:center;border-bottom:1px solid var(--edge)}
+.wholesale-banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #36180f;
+  background:
+    radial-gradient(ellipse 32% 70% at 69% 50%, #fffaf0 8%, #fff1d2 52%, transparent 100%),
+    linear-gradient(112deg, #f4d7a6, #ffedca 30%, #edba70 100%);
+  box-shadow: inset 0 -1px #a96b302b;
+}
+.wholesale-banner::before,
+.wholesale-banner::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  width: min(22%, 350px);
+  aspect-ratio: 260 / 360;
+  background: url('/images/spice-branch.svg') center / contain no-repeat;
+  opacity: .27;
+}
+.wholesale-banner::before { right: -5%; bottom: -13%; }
+.wholesale-banner::after { left: -13%; top: -25%; transform: rotate(180deg); opacity: .14; }
+.wholesale-note p { color: #4e2b1d; }
+@media(max-width:700px) {
+  .wholesale-banner {
+    background:
+      radial-gradient(ellipse 62% 36% at 50% 24%, #fff9e9 10%, transparent 100%),
+      linear-gradient(155deg, #edbc77, #ffedcb 56%, #f5d8a8);
+  }
+  .wholesale-banner::before { width: 42%; right: -18%; bottom: -4%; }
+  .wholesale-banner::after { width: 42%; left: -18%; top: -5%; opacity: .24; }
+  .wholesale-banner .wholesale-note { padding-block: 30px 44px; }
+}
+.wholesale-note{display:grid;grid-template-columns:44% 56%;align-items:center}
 .wholesale-note p{max-width:42ch}
-.case-art{display:flex;padding:7% 4% 4%;align-items:center;justify-content:center;isolation:isolate;background:radial-gradient(ellipse closest-side,#f9ecd0,var(--paper))}
+.case-art{display:flex;padding:7% 4% 4%;align-items:center;justify-content:center;background:white;mix-blend-mode:multiply}
 .case-art img{width:36%;margin-inline:-2%;mix-blend-mode:multiply;transform:rotate(-9deg);transition:transform .6s}
 .case-art img:nth-child(2){transform:translateY(-4%) scale(1.14);z-index:1;mix-blend-mode:multiply}
 .case-art img:last-child{transform:rotate(9deg)}
