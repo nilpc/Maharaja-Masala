@@ -556,7 +556,11 @@
     margin: 20px 0 27px;
   }
 
-  .hero-poster,
+  .hero-poster {
+    background: url("/images/motion-poster.webp?v=4") 58% center / cover no-repeat;
+    pointer-events: none;
+  }
+
   .hero video {
     object-position: 58% center;
   }
@@ -2125,7 +2129,8 @@
   .hero-poster {
     height: auto;
     aspect-ratio: 1.55;
-    object-position: center;
+    background-image: url("/images/mob-cover.webp?v=4");
+    background-position: center;
   }
   .hero video {
     position: relative;

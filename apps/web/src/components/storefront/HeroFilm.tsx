@@ -303,17 +303,7 @@ export function HeroFilm() {
         onError={() => setShowPoster(true)}
         aria-label="Maharaja ground spices, whole spices, dry chillies and Maharaja Besan"
       />
-      {showPoster && (
-        <picture>
-          <source media={PHONE} srcSet="/images/mob-cover.webp?v=4" />
-          <img
-            className="hero-poster"
-            src="/images/motion-poster.webp?v=4"
-            fetchPriority="high"
-            alt=""
-          />
-        </picture>
-      )}
+      {showPoster && <div className="hero-poster" aria-hidden="true" />}
       <div className="wrap">
         <div className="heroText">
           <small className="origin-mark">Silchar &nbsp;&bull;&nbsp; Assam</small>
