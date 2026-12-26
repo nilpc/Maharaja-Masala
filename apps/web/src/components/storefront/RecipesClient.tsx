@@ -16,16 +16,16 @@ export function RecipesClient() {
     <>
       <section className="banner spread kitchen">
         <div className="wrap">
-          <small>Recipe of the week · 35 min</small>
+          <small>Maharaja recipes · 35 min</small>
           <h1>
-            Every dish starts<br/>with <em>spice.</em>
+            Golden dal, <em>hot tadka.</em>
           </h1>
           <p>
             Cumin, dried chilli and hot ghee. Three ingredients that bring a pot
             of lentils to life.
           </p>
           <Link className="cta" href="/recipes/1">
-            Cook this recipe <Icon name="arrow" />
+            Cook dal tadka <Icon name="arrow" />
           </Link>
         </div>
       </section>
@@ -62,15 +62,15 @@ export function RecipesClient() {
         </div>
       </section>
 
-      <section className="banner spread valley">
+      <section className="banner spread pitika">
         <div className="wrap">
           <small>Flavours of Assam</small>
           <h2>
-            A taste of <em className="italic">home.</em>
+            Assamese <em className="italic">aloo pitika.</em>
           </h2>
           <p>
             Mash warm potatoes with mustard oil and a crumbled chilli for a
-            simple Assamese aloo pitika.
+            simple side to serve with rice and dal.
           </p>
           <Link className="cta" href="/recipes/4">
             Try aloo pitika <Icon name="arrow" />

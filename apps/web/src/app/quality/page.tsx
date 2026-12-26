@@ -19,11 +19,11 @@ export default function QualityPage() {
         <div className="wrap">
           <small>Quality &amp; process</small>
           <h1>
-            Inside the <em className="italic">packet.</em>
+            From seed <em className="italic">to pack.</em>
           </h1>
           <p>Learn how spices are prepared and what to check when choosing a pack.</p>
           <a className="cta" href="#checks">
-            Explore the guide <Icon name="arrow" />
+            See the quality checks <Icon name="arrow" />
           </a>
         </div>
       </section>

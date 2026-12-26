@@ -900,6 +900,21 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     for (const [page, route, readySel] of routesToCheck) {
       await page.goto(origin + route);
       await page.waitFor(`document.querySelector(${JSON.stringify(readySel)})`);
+      const bannerIssues = await page.eval(`(async () => {
+        const issues = [];
+        for (const banner of document.querySelectorAll(".banner")) {
+          const background = getComputedStyle(banner, "::before").backgroundImage;
+          const photo = new Image();
+          photo.src = background.slice(5, -2);
+          try { await photo.decode(); } catch { issues.push(background); }
+          for (const link of banner.querySelectorAll("a")) {
+            if (link.hash && !document.getElementById(link.hash.slice(1))) issues.push(link.hash);
+            if (!link.hash && !(await fetch(link.href)).ok) issues.push(link.href);
+          }
+        }
+        return issues;
+      })()`);
+      assert.deepEqual(bannerIssues, [], route + " missing banner image or destination");
       for (const [width, height] of [
         [320, 568], [360, 800], [390, 844], [430, 932], [600, 960], [744, 1133],
         [768, 1024], [820, 1180], [912, 1368], [1024, 768], [1180, 820], [1366, 1024],

@@ -7,9 +7,9 @@ export const metadata: Metadata = {
 
 export default function ProductsPage() {
   return <>
-    <section className="banner royal-pantry"><div className="wrap">
+    <section className="banner spread royal-pantry"><div className="wrap">
       <small>The spice collection</small>
-      <h1>The Maharaja<br/><em>pantry.</em></h1>
+      <h1>The Maharaja <em>pantry.</em></h1>
       <p>Whole seeds, ground spices, dry chillies and besan, packed in Silchar.</p>
     </div></section>
     <CatalogBrowser standalone />

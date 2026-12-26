@@ -79,12 +79,12 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="banner story">
+      <section className="banner valley">
         <div className="wrap">
           <SectionHeading
             eyebrow="Our story"
             title="Rooted in Assam."
-            accent="Made for Indian kitchens."
+            accent="Packed in Silchar."
           />
           <p>
             Our story begins on Kathal Road in Silchar, with the familiar
@@ -129,7 +129,7 @@ export default function HomePage() {
       <section className="banner kitchen">
         <div className="wrap">
           <SectionHeading
-            eyebrow="Recipe of the day"
+            eyebrow="Featured recipe · 35 min"
             title="A spoonful of"
             accent="tadka."
           />

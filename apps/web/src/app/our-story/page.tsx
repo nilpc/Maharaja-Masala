@@ -13,19 +13,18 @@ export default function OurStoryPage() {
 
   return (
     <>
-      <section className="origin">
+      <section className="banner spread valley">
         <div className="wrap">
           <small>Our story</small>
           <h1>
             From Silchar,
-            <br />
             <em className="italic">with spice.</em>
           </h1>
           <p>
             In our corner of Assam, the first sound of a meal is often the
             crackle of cumin in hot oil.
           </p>
-          <a className="readOn" href="#origins">
+          <a className="cta" href="#origins">
             <span>↓</span> Meet Maharaja
           </a>
         </div>

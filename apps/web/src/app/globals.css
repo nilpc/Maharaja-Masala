@@ -936,37 +936,6 @@
     background-image: url("/images/harvest.webp");
   }
 
-  .banner .wrap {
-    padding-block: clamp(64px, 8vw, 120px);
-  }
-
-  .banner p {
-    max-width: min(40vw, 455px);
-  }
-
-  .banner h2 {
-    max-width: 58%;
-  }
-
-  .banner::after {
-    background: linear-gradient(90deg, #240b08f2, #35100ad6 35%, #45160724 76%), linear-gradient(0deg,#3a120a40,transparent 45%);
-  }
-
-  .spread h1,
-  .spread h2 {
-    font-size: clamp(48px, 5.2vw, 80px);
-    max-width: 58%;
-    line-height: 1;
-  }
-
-  .spread p {
-    font-size: 18px;
-  }
-
-  .spread em {
-    display: block;
-  }
-
   .linen {
     background: var(--cream);
   }
@@ -1407,23 +1376,6 @@
   .enquiry-feedback[role="status"] {
     color: #315a40;
     font-weight: 600;
-  }
-
-  .origin {
-    background: linear-gradient(90deg, #1607049c, transparent 67%),
-      url("/images/harvest.webp") center / cover;
-    color: var(--paper);
-  }
-
-  .origin .wrap {
-    padding-block: clamp(55px, 6vw, 120px);
-  }
-
-  .origin p {
-    width: min(38%, 430px);
-    font-size: 18px;
-    line-height: 1.6;
-    margin: 27px 0;
   }
 
   .origins,
@@ -2259,27 +2211,6 @@
     grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
-  .banner .wrap {
-    padding: 210px 0 40px;
-  }
-  .banner::before {
-    background-size: cover;
-    background-position: 85% center;
-    height: 290px;
-  }
-  .banner::after {
-    background: linear-gradient(#43120710 75px, #260e09c9 205px, #260e09 290px);
-  }
-  .banner h2,
-  .banner p,
-  .spread h1,
-  .spread h2 {
-    max-width: 100%;
-  }
-  .spread h1,
-  .spread h2 {
-    font-size: 42px;
-  }
   .split,
   .location,
   .origins {
@@ -2298,9 +2229,7 @@
     grid-template-columns: 1fr 1fr;
     gap: 18px 12px;
   }
-  .origin p {
-    width: 100%;
-  }
+
   .packRow {
     grid-template-columns: 54px 1fr 78px;
     gap: 4px 10px;
@@ -2469,8 +2398,49 @@ html { scroll-padding-top: 90px; }
 .card{border-bottom:none;background:var(--paper)}
 .card .photo{border-radius:6px;background:radial-gradient(ellipse at 50% 84%,#e9d3a94d,transparent 71%)}
 .card h2,.card h3{font-family:var(--font-cg);font-size:clamp(22px,2.15vw,35px);line-height:1.12;margin-top:18px}
-.banner.royal-pantry::before{background-image:url('/images/spices.webp');background-position:center 48%}
-.banner.royal-pantry .wrap{padding-block:clamp(50px,6vw,92px)}
+
+.banner { background: #300e0d; }
+.banner.contact-desk::before { background-image: url('/images/contact-desk.webp'); background-position: 73% 54%; }
+.banner.distribution::before { background-image: url('/images/distribution.webp'); background-position: center 54%; }
+.banner.pitika::before { background-image: url('/images/plate3.webp'); background-position: center; }
+.banner.royal-pantry::before { background-image: url('/images/spices.webp'); }
+.banner::before { left: auto; width: 68%; background-position: 78% center; }
+.banner.valley::before { background-position: 25% center; }
+.banner::after {
+  background: linear-gradient(90deg, #300e0d 32%, #300e0dde 40%, #300e0d52 56%, transparent 72%);
+}
+.banner .wrap { padding-block: clamp(44px, 5vw, 84px); }
+.banner small { color: var(--gold); font-size: clamp(10px, 1vw, 13px); letter-spacing: .14em; }
+.banner h1, .banner h2 {
+  margin: 15px 0 16px;
+  font-size: clamp(42px, 5vw, 78px);
+  line-height: 1.02;
+  letter-spacing: -.04em;
+  max-width: 52%;
+}
+.banner h2 { font-size: clamp(34px, 4.1vw, 64px); }
+.banner em { display: block; color: var(--gold); }
+.banner p {
+  max-width: min(42%, 43ch);
+  font-size: clamp(15px, 1.25vw, 18px);
+  line-height: 1.58;
+  margin: 0;
+  color: #fff0e2;
+  text-wrap: pretty;
+}
+.banner .cta { margin-top: 24px; padding-inline: 22px; }
+@media (max-width: 760px) {
+  .banner { --photo-height: clamp(200px, 62vw, 340px); }
+  .banner::before { width:100%; height: var(--photo-height); background-position: 82% center; }
+  .banner::after {
+    background: linear-gradient(transparent 58%, #300e0d 100%);
+    height: calc(var(--photo-height) + 8px);
+  }
+  .banner .wrap { width: 88%; padding-block: calc(var(--photo-height) - 12px) 34px; }
+  .banner h1, .banner h2 { max-width: 100%; font-size: clamp(36px, 9vw, 48px); margin: 12px 0; }
+  .banner p { max-width: 45ch; }
+  .banner .cta { margin-top: 20px; font-size: 15px; padding-inline: 18px; }
+}
 .wholesale-banner {
   display: grid;
   grid-template-columns: 48% 52%;
@@ -2528,7 +2498,7 @@ html { scroll-padding-top: 90px; }
 .card .photo img{animation:glowRoyal .38s ease-out}
 .card .fav[aria-pressed=true] svg{animation:pressRoyal .36s}
 @supports(animation-timeline:view()){
-.cats a,.featured .card,.recipes a,.banner .wrap,.case-art,.benefits>div{animation:riseRoyal linear both;animation-timeline:view();animation-range:entry 0% entry 38%}
+.cats a,.featured .card,.recipes a,.banner:not(.spread) .wrap,.case-art,.benefits>div{animation:riseRoyal linear both;animation-timeline:view();animation-range:entry 0% entry 38%}
 .banner::before{animation:royalDrift linear both;animation-timeline:view()}
 @keyframes royalDrift{from{transform:scale(1.06) translateY(-2%)}to{transform:scale(1.06) translateY(2%)}}
 }
@@ -2551,7 +2521,6 @@ html { scroll-padding-top: 90px; }
 .cats .circle{width:95%;margin-bottom:14px}
 .cats{gap:24px 12px}
 
-.banner.royal-pantry .wrap{padding:205px 0 38px}
 .hero .cta{padding:10px 18px}
 .benefits{padding-block:14px}
 .card h2,.card h3{font-size:21px}

@@ -14,9 +14,9 @@ export default function BulkPage() {
         <div className="wrap">
           <small>Wholesale orders</small>
           <h1>
-            Big flavours.<br/><em className="italic">Bigger packs.</em>
+            Order spices <em className="italic">in bulk.</em>
           </h1>
-          <p>Compare all spices and request a single quote for a mixed order.</p>
+          <p>Mix retail packs and kitchen supplies in one order. Review your quote before you confirm.</p>
           <a className="cta" href="#builder">
             Build a quote <Icon name="arrow" />
           </a>
@@ -74,15 +74,15 @@ export default function BulkPage() {
         </div>
       </section>
 
-      <section className="banner spread valley">
+      <section className="banner spread distribution">
         <div className="wrap">
           <small>Distribution</small>
           <h2>
-            Partner with <em className="italic">us.</em>
+            Distribute <em className="italic">Maharaja.</em>
           </h2>
-          <p>Introduce your business and the markets you serve.</p>
+          <p>Tell us where you supply shops and which spices your customers ask for.</p>
           <Link className="cta" href="/contact?topic=distributor">
-            Enquire about distribution <Icon name="arrow" />
+            Discuss distribution <Icon name="arrow" />
           </Link>
         </div>
       </section>
