@@ -508,6 +508,7 @@
   }
 
   .hero video,
+  .hero-poster,
   .hero::after,
   .banner::before,
   .banner::after {
@@ -555,6 +556,7 @@
     margin: 20px 0 27px;
   }
 
+  .hero-poster,
   .hero video {
     object-position: 58% center;
   }
@@ -703,7 +705,7 @@
     width: clamp(110px, 11vw, 174px);
     aspect-ratio: 1;
     border-radius: 50%;
-    background: url("/images/spices.webp") center / 230%;
+    background: url("/images/spices-768.webp") center / 230%;
     margin: 0 auto 14px;
     transition: transform 0.45s;
   }
@@ -1080,8 +1082,7 @@
   }
 
   .dishImage {
-    background-size: cover;
-    background-position: center;
+    display: block;
     transition: transform 0.4s;
   }
 
@@ -2121,6 +2122,11 @@
   .hero {
     background: #190a05;
   }
+  .hero-poster {
+    height: auto;
+    aspect-ratio: 1.55;
+    object-position: center;
+  }
   .hero video {
     position: relative;
     width: 100%;
@@ -2406,6 +2412,9 @@ html { scroll-padding-top: 90px; }
 .banner.distribution::before { background-image: url('/images/distribution.webp'); background-position: center 54%; }
 .banner.pitika::before { background-image: url('/images/plate3.webp'); background-position: center; }
 .banner.royal-pantry::before { background-image: url('/images/spices.webp'); }
+@media (max-width: 600px) {
+  .banner.royal-pantry::before { background-image: url('/images/spices-768.webp'); }
+}
 .banner::before { left: auto; width: 68%; background-position: 78% center; }
 .banner.valley::before { background-position: 25% center; }
 .banner::after {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -37,14 +37,13 @@ const ADMIN_TABS = [
   ["catalog", "Catalog"],
   ["enquiries", "Enquiries"],
   ["customers", "Customers"],
-  ["settings", "Settings"],
   ["audit", "Audit"],
 ] as const;
 
 export function AdminClient() {
   const router = useRouter();
   const params = useSearchParams();
-  const view = params.get("view") || "orders";
+  const view = ADMIN_TABS.find(([id]) => id === params.get("view"))?.[0] ?? "orders";
   const orderParam = params.get("order") || "";
 
   const { session, requestConfirm, showToast } = useStore();
@@ -95,8 +94,6 @@ export function AdminClient() {
 
   // Other views
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
-  const [pinsText, setPinsText] = useState("");
-  const pinsDirtyRef = useRef(false);
   const [report, setReport] = useState<ReportResponse | null>(null);
   const [reportFrom, setReportFrom] = useState("");
   const [reportTo, setReportTo] = useState("");
@@ -203,12 +200,9 @@ export function AdminClient() {
     setError("");
     if (view === "orders") {
       void loadOrders(0);
-    } else if (view === "overview" || view === "settings") {
+    } else if (view === "overview") {
       apiFetch<OverviewResponse>("seller/overview")
-        .then((d) => {
-          setOverview(d);
-          if (!pinsDirtyRef.current) setPinsText(d.summary.pins || "");
-        })
+        .then(setOverview)
         .catch((err) => setError(err.message));
     } else if (view === "reports") {
       void loadReport();
@@ -404,16 +398,6 @@ export function AdminClient() {
         }
       },
     });
-  };
-
-  const savePins = async () => {
-    setError("");
-    try {
-      await apiFetch("seller/coverage", { pins: pinsText });
-      showToast("Delivery PIN codes saved.");
-    } catch (err: any) {
-      setError(err.message || "Check each 6-digit PIN code.");
-    }
   };
 
   const saveSku = async (e: React.FormEvent) => {
@@ -1539,36 +1523,6 @@ export function AdminClient() {
               ))}
             </tbody>
           </table>
-        </div>
-      )}
-
-      {view === "settings" && (
-        <div className="ops-box" style={{ maxWidth: 640 }}>
-          <h2>Serviceable delivery PIN codes</h2>
-          {overview ? (
-            <>
-              <p>Separate 6-digit Indian PIN codes by comma or newline.</p>
-              <textarea
-                name="pins"
-                value={pinsText}
-                onChange={(e) => {
-                  pinsDirtyRef.current = true;
-                  setPinsText(e.target.value);
-                }}
-              />
-              <button
-                type="button"
-                className="cta"
-                data-pins="true"
-                style={{ marginTop: 12 }}
-                onClick={() => void savePins()}
-              >
-                Save PIN coverage
-              </button>
-            </>
-          ) : (
-            <p>Loading settings…</p>
-          )}
         </div>
       )}
 

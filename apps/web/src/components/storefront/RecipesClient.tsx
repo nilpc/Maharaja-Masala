@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { DishImage } from "./DishImage";
 import { RECIPES } from "@maharaja/shared";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { Icon } from "@/components/ui/Icons";
@@ -47,10 +48,7 @@ export function RecipesClient() {
         <div className="supper">
           {filtered.map((r) => (
             <Link key={r.id} href={`/recipes/${r.id + 1}`}>
-              <div
-                className="dishImage"
-                style={{ backgroundImage: `url(/images/plate${r.id}.webp)` }}
-              />
+              <DishImage id={r.id} />
               <div>
                 <small>
                   {r.meal} · {r.minutes} min

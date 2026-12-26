@@ -164,7 +164,7 @@ test("cf-api full D1-only (+ optional R2) + COD + PDF/XLSX + Cron integration", 
     orderId = res.data.id;
   }
 
-  // 6. Seller dev-Google login + coverage + overview + R2 WebP product upload
+  // 6. Seller dev-Google login + overview + R2 WebP product upload
   let customSkuId;
   {
     const login = await seller.json("POST", "/api/google", {
@@ -175,13 +175,7 @@ test("cf-api full D1-only (+ optional R2) + COD + PDF/XLSX + Cron integration", 
     const ov = await seller.json("GET", "/api/seller/overview");
     assert.equal(ov.status, 200);
 
-    const cov = await seller.json("POST", "/api/seller/coverage", {
-      pins: "700016, 700001",
-    });
-    assert.equal(cov.status, 200);
-
-    const pubCov = await anon.json("GET", "/api/coverage?pin=700016");
-    assert.equal(pubCov.status, 200);
+    assert.equal("pins" in ov.data.summary, false);
 
     const webpPath = path.resolve(process.cwd(), "../../public/images/besan480.webp");
     const webpB64 = fs.readFileSync(webpPath).toString("base64");

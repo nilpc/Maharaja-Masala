@@ -11,7 +11,6 @@ const tables = [
   "shop_customers",
   "shop_delivery_partners",
   "shop_catalog",
-  "shop_settings",
   "shop_orders",
   "shop_updates",
   "shop_enquiries",
@@ -78,7 +77,6 @@ async function restore(db, key, archive) {
     );
     if (rows.length) throw Error("Restore requires an empty database schema");
     await migrate(db);
-    await db.query("DELETE FROM shop_settings");
     await db.query("DELETE FROM shop_catalog");
     for (const table of tables) {
       const entries = records[table];

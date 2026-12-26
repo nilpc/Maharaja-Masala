@@ -34,6 +34,11 @@ export default function OurStoryPage() {
         <div className="portrait">
           <img
             src="/images/spices.webp"
+            srcSet="/images/spices-768.webp 768w, /images/spices.webp 1280w"
+            sizes="(max-width: 760px) 91vw, 44vw"
+            width="1280"
+            height="1280"
+            decoding="async"
             alt="Cumin seeds, turmeric and dried red chillies"
           />
         </div>

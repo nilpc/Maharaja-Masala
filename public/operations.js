@@ -81,7 +81,6 @@ function workspace(api) {
       "Catalog",
       "Customers",
       "Activity",
-      "Settings",
     ]
       .map(
         (t) => '<button class="line" data-area="' + t + '">' + t + "</button>",
@@ -111,14 +110,9 @@ function workspace(api) {
         return await showReports(panel, api);
       }
       let html = "<h1>" + area + "</h1>";
-      if (area === "Overview" || area === "Settings") {
+      if (area === "Overview") {
         const { summary: s, metrics: m } = await api("seller/overview");
-        html +=
-          area === "Settings"
-            ? '<p>Enter the delivery PIN codes confirmed by the business. Other locations will require review.</p><textarea aria-label="Serviceable PIN codes" name="pins">' +
-              esc(s.pins) +
-              '</textarea><button class="cta" data-pins>Save coverage</button>'
-            : `<small>Needs attention</small>${statGrid([
+        html += `<small>Needs attention</small>${statGrid([
                 ["New enquiries", s.enquiries],
                 ["Awaiting assignment", s.unassigned],
                 ["Failed attempts", s.failed],
@@ -225,7 +219,6 @@ function workspace(api) {
         offset = 0;
       }
 
-      if ("pins" in d) await api("seller/coverage", readBox(panel));
       if ("saveProduct" in d) {
         const p = catalog.find((x) => x.id === d.saveProduct);
         const file = panel.querySelector("[type=file]").files[0];

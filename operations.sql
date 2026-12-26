@@ -1,8 +1,6 @@
 CREATE TABLE IF NOT EXISTS shop_catalog (
  id text PRIMARY KEY, data jsonb NOT NULL, photo bytea, mime text, version int DEFAULT 1, position bigserial
 );
-CREATE TABLE IF NOT EXISTS shop_settings (id int PRIMARY KEY, pins text DEFAULT '');
-INSERT INTO shop_settings(id) VALUES(1) ON CONFLICT DO NOTHING;
 ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS payments jsonb NOT NULL DEFAULT '[]',
  ADD COLUMN IF NOT EXISTS challenge uuid, ADD COLUMN IF NOT EXISTS valid_until timestamptz,
  ADD COLUMN IF NOT EXISTS tries int DEFAULT 0;

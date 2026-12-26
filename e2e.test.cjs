@@ -582,18 +582,15 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
   const tomorrow = addDays(today, 1);
   let orderId;
 
-  await t.test("seller configures PIN coverage and approves delivery partner", async () => {
+  await t.test("seller opens overview without PIN settings and approves delivery partner", async () => {
     await signInGoogle(seller, "seller@gmail.com", "seller-sub");
     await signInGoogle(partner, "partner@gmail.com", "partner-sub");
 
     await seller.goto(origin + "/admin?view=settings");
-    await seller.fill('textarea[name="pins"]', "788001");
-    await Promise.all([
-      seller.waitForResponse(
-        (r) => r.url.endsWith("/api/seller/coverage") && r.status === 200,
-      ),
-      seller.click("button[data-pins]"),
-    ]);
+    await seller.waitFor('document.querySelector(".sales-heading")');
+    assert.equal(await seller.eval('document.querySelectorAll("[data-pins], textarea[name=pins]").length'), 0);
+    await seller.goto(origin + "/admin?view=overview");
+    await seller.waitFor('document.querySelector(".ops-stats")');
 
     await seller.goto(origin + "/delivery-team");
     await seller.fill('#deliveryTeam input[name="email"]', "partner@gmail.com");
@@ -636,6 +633,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
         .map((img) => img.getAttribute("src"));
     })()`);
     assert.deepEqual(brokenImages, []);
+    await buyer.waitFor('document.querySelector(".hero video")?.src.includes("spices-film.mp4")');
 
     await buyer.goto(origin + "/products");
     await buyer.waitFor(`document.querySelectorAll("#listing .card").length === 10`);
@@ -899,6 +897,13 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     for (const [page, route, readySel] of routesToCheck) {
       await page.goto(origin + route);
       await page.waitFor(`document.querySelector(${JSON.stringify(readySel)})`);
+      if (route === "/") {
+        await page.waitFor('document.querySelector(".hero video")?.src.includes("spices-mobile.mp4")');
+        const posters = await page.eval(
+          'performance.getEntriesByType("resource").map(r => new URL(r.name).pathname).filter(p => /motion-poster|mob-cover/.test(p))',
+        );
+        assert.deepEqual(posters, ["/images/mob-cover.webp"]);
+      }
       const bannerIssues = await page.eval(`(async () => {
         const issues = [];
         for (const banner of document.querySelectorAll(".banner")) {

@@ -83,10 +83,3 @@ export class SaveCatalogItemDto {
   @IsString()
   image?: string | null;
 }
-
-export class SaveCoverageDto {
-  @ApiProperty({ example: "788001, 788005" })
-  @IsString()
-  @MaxLength(10000)
-  pins: string;
-}

@@ -233,7 +233,6 @@ export interface OverviewResponse {
     cancellations: string | number;
     enquiries: string | number;
     mail: string | number;
-    pins: string;
   };
 }
 

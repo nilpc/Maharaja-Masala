@@ -140,12 +140,6 @@ function operations({
       })
       .send(Buffer.from(p.photo));
   });
-  api.get("/coverage", limit(60), async (req, res) => {
-    check(/^[1-9]\d{5}$/.test(req.query.pin), "Enter a six-digit PIN.");
-    check(db, "Delivery coverage check is temporarily unavailable.", 503);
-    const p = await one("SELECT pins FROM shop_settings WHERE id=1");
-    res.json({ covered: (p?.pins || "").split(",").includes(req.query.pin) });
-  });
   api.get("/preferences", async (req, res) =>
     res.json((await required(req)).preferences),
   );
@@ -358,22 +352,9 @@ function operations({
         "SELECT status,count(*) AS count, sum(CASE WHEN status IN ('Confirmed','Dispatched','Delivered','Closed') THEN price ELSE 0 END) AS value FROM shop_orders GROUP BY status",
       );
       const summary = await one(
-        `SELECT count(*) FILTER(WHERE manual_shipment->>'status'='Delivery attempt failed') failed,count(*) FILTER(WHERE status='Confirmed' AND delivery_partner IS NULL) unassigned,count(*) FILTER(WHERE cancellation='Requested') cancellations,(SELECT count(*) FROM shop_enquiries WHERE stage='New') enquiries,(SELECT count(*) FROM shop_updates WHERE delivery='Failed') mail,(SELECT pins FROM shop_settings WHERE id=1) pins FROM shop_orders`,
+        `SELECT count(*) FILTER(WHERE manual_shipment->>'status'='Delivery attempt failed') failed,count(*) FILTER(WHERE status='Confirmed' AND delivery_partner IS NULL) unassigned,count(*) FILTER(WHERE cancellation='Requested') cancellations,(SELECT count(*) FROM shop_enquiries WHERE stage='New') enquiries,(SELECT count(*) FROM shop_updates WHERE delivery='Failed') mail FROM shop_orders`,
       );
       res.json({ metrics, summary });
-    });
-    post("/seller/coverage", async (req, res) => {
-      const pins = text(req.body.pins, 10000)
-        .split(/[\s,]+/)
-        .filter(Boolean);
-      check(
-        pins.every((x) => /^[1-9]\d{5}$/.test(x)),
-        "Check each PIN code.",
-      );
-      await rows("UPDATE shop_settings SET pins=$1 WHERE id=1", [
-        pins.join(","),
-      ]);
-      res.json({ ok: true });
     });
     api.get("/seller/customers", async (req, res) =>
       res.json(

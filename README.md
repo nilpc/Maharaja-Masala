@@ -33,7 +33,7 @@ server.cjs          NestJS + Express bootstrap, API routes, rate limits, gracefu
 validation.cjs      Input validators, timing-safe safeEqual(), LIKE escaping, Resend OTP sender
 auth.cjs            Google ID token verification, email OTP flow, cookie & privileged session TTLs
 delivery.cjs        Partner assignment/reassignment, COD handover OTPs, delivery state machine
-operations.cjs      PostgreSQL migrations, catalog CRUD/photo uploads, PIN coverage, preferences
+operations.cjs      PostgreSQL migrations, catalog CRUD/photo uploads, preferences
 cod.cjs             Transactions, quote negotiation messages, reminders, 2FA seller approvals
 pages.cjs           SSR metadata, canonical/OG tags, robots.txt, sitemap.xml, redirects, /health
 reports.cjs         Single-query business reports, Excel (.xlsx, formula-safe) & PDF exports
@@ -80,7 +80,7 @@ Requires **Node.js 22 or newer**. On Windows PowerShell, use `npm.cmd` if script
 If `DATABASE_URL` is empty:
 - `/health` returns `{ "ready": true, "database": false }`.
 - `/api/catalog` serves the 9 seed products from `public/products.json` (`image: null`).
-- Checkout, sign-in, and PIN coverage checks are disabled (`503` on `/api/coverage`).
+- Checkout and sign-in are disabled.
 - `/admin` displays read-only fictional examples when unconfigured (changes reset on reload).
 
 ---
@@ -149,7 +149,6 @@ Public routes: `/`, `/products`, `/products/ground-spices`, `/products/whole-spi
 Private routes (`Cache-Control: no-store`): `/cart`, `/wishlist` (redirected from `/saved`), `/account`.
 
 - **Browse & build a mixed quote:** Add any mix of products and pack sizes on `/products`, product detail pages, or the bulk matrix (`/bulk`). Bags and saved recipes stay in the browser (`localStorage`).
-- **PIN code check:** Product pages check 6-digit Indian PIN codes via `/api/coverage`. Unlisted PINs can still be submitted for manual seller review.
 - **Public enquiries:** The Contact form (including **Distributor partnership**) and Wholesale enquiry form work without sign-in and return an `EN-` reference number.
 - **Checkout without a password:** On `/cart`, verify email with a 6-digit OTP (**10-min expiry, 5 attempts, 60-sec resend cooldown**) or Google Sign-In. Submitting creates an order with status `Received` — no card is charged. Repeated retries in the same tab reuse the same request ID through page reload.
 - **Track, negotiate & accept quotes (`/account`):** Standard buyer sessions last **14 days**. Customers can message the seller on quotes, download dated pro forma PDFs for each quote version, request changes, decline, or accept a quote (acceptance confirms the order).
@@ -253,5 +252,5 @@ RESTORE_DATABASE_URL="..." BACKUP_KEY="..." npm run restore -- /private/path/ord
 - [ ] Verify `SELLER_GOOGLE_SUB` matches the real owner Google account; confirm non-owner accounts get `403`.
 - [ ] Verify `EMAIL_FROM` domain in Resend and complete one real end-to-end order (OTP, quote, handover, settlement, report export).
 - [ ] Place Node behind a trusted HTTPS reverse proxy and set `TRUST_PROXY_HOPS` only if the proxy chain is fixed and overwrites forwarded IP headers. (Use shared rate limiting if scaling past one instance.)
-- [ ] Review storefront copy, pack sizes, product photos, serviceable PIN codes, FSSAI/tax invoice obligations, privacy/shipping/terms text, and the Goshala landmark sketch.
+- [ ] Review storefront copy, pack sizes, product photos, FSSAI/tax invoice obligations, privacy/shipping/terms text, and the Goshala landmark sketch.
 - [ ] Smoke-test on real mobile devices over slower networks and verify `/robots.txt` and `/sitemap.xml` when `NODE_ENV=production`.

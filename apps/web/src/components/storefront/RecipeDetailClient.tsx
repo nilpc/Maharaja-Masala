@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { DishImage } from "./DishImage";
 import { RECIPES, type RecipeItem } from "@maharaja/shared";
 import { useStore } from "@/context/StoreContext";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
@@ -27,14 +28,7 @@ export function RecipeDetailClient({ recipe }: { recipe: RecipeItem }) {
           ← All recipes
         </Link>
         <div className="split">
-          <div
-            className="dishImage"
-            style={{
-              backgroundImage: `url(/images/plate${recipe.id}.webp)`,
-              minHeight: 300,
-              marginBottom: 0,
-            }}
-          />
+          <DishImage id={recipe.id} priority style={{ minHeight: 300, marginBottom: 0 }} />
           <div>
             <small>
               {recipe.meal} · {recipe.minutes} min ·{" "}
@@ -120,10 +114,7 @@ export function RecipeDetailClient({ recipe }: { recipe: RecipeItem }) {
           <div className="supper">
             {nextRecipes.map((r) => (
               <Link key={r.id} href={`/recipes/${r.id + 1}`}>
-                <div
-                  className="dishImage"
-                  style={{ backgroundImage: `url(/images/plate${r.id}.webp)` }}
-                />
+                <DishImage id={r.id} />
                 <small>
                   {r.meal} · {r.minutes} min
                 </small>

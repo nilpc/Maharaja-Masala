@@ -169,7 +169,6 @@ async function main() {
     name: "Barak Valley Dispatch",
     businessPhone: "+919000000002",
   });
-  await request(admin, "seller/coverage", { pins: "788001,788005" });
   async function order(user, lines, freight, stage, failed = false) {
     const contact =
       user === customer

@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/Icons";
 
 const MEGA_GROUPS: Record<string, { links: Array<[string, string]>; image: string }> = {
   Shop: {
-    image: "/images/spices.webp",
+    image: "/images/spices-768.webp",
     links: [
       ["/products", "All spices"],
       ["/products/ground-spices", "Ground spices"],

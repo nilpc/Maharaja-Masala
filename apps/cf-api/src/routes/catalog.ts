@@ -1,5 +1,4 @@
 import {
-  INDIAN_PIN_RE,
   PRODUCT_CATEGORIES,
   type CatalogProduct,
 } from "@maharaja/shared";
@@ -7,7 +6,6 @@ import { base64ToBytes, bytesToBase64 } from "../crypto";
 import { ensureCatalogSeeded, logAudit, parseJson } from "../db";
 import {
   check,
-  checkRateLimit,
   cleanText,
   json,
   pagedJson,
@@ -254,20 +252,6 @@ export async function handleCatalogRoute(ctx: ReqCtx): Promise<Response | null> 
     });
   }
 
-  if (m === "GET" && p === "/api/coverage") {
-    await checkRateLimit(env, req, "coverage", 60, 60);
-    const pin = url.searchParams.get("pin") || "";
-    check(INDIAN_PIN_RE.test(pin), "Enter a six-digit PIN.");
-    const row = await env.DB.prepare(
-      "SELECT pins FROM shop_settings WHERE id = 1",
-    ).first<{ pins: string }>();
-    const covered = (row?.pins || "")
-      .split(",")
-      .filter(Boolean)
-      .includes(pin);
-    return json({ covered });
-  }
-
   if (m === "GET" && p === "/api/seller/catalog") {
     await requireSeller(ctx);
     return json(await listCatalog(env, true));
@@ -382,9 +366,6 @@ export async function handleCatalogRoute(ctx: ReqCtx): Promise<Response | null> 
     const mailRow = await env.DB.prepare(
       "SELECT COUNT(*) AS cnt FROM shop_updates WHERE delivery = 'Failed'",
     ).first<{ cnt: number }>();
-    const pinsRow = await env.DB.prepare(
-      "SELECT pins FROM shop_settings WHERE id = 1",
-    ).first<{ pins: string }>();
 
     return json({
       metrics: [...byStatus.values()],
@@ -394,26 +375,8 @@ export async function handleCatalogRoute(ctx: ReqCtx): Promise<Response | null> 
         cancellations,
         enquiries: Number(enqRow?.cnt || 0),
         mail: Number(mailRow?.cnt || 0),
-        pins: pinsRow?.pins || "",
       },
     });
-  }
-
-  if (m === "POST" && p === "/api/seller/coverage") {
-    const actor = await requireSeller(ctx);
-    const body = await readJsonBody(req);
-    const pins = cleanText(body.pins ?? "", 10000)
-      .split(/[\s,]+/)
-      .filter(Boolean);
-    check(
-      pins.every((x) => INDIAN_PIN_RE.test(x)),
-      "Check each PIN code.",
-    );
-    await env.DB.prepare("UPDATE shop_settings SET pins = ?1 WHERE id = 1")
-      .bind(pins.join(","))
-      .run();
-    await logAudit(env.DB, actor.id, "/seller/coverage", "");
-    return json({ ok: true });
   }
 
   if (m === "GET" && p === "/api/seller/customers") {

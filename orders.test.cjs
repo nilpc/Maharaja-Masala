@@ -810,8 +810,7 @@ test("guest history, verified Google linking, ownership, seller updates and retr
   const cat = await seller("seller/catalog");
   await seller("seller/catalog", { ...cat[0], hidden: true });
   assert.equal((await back("catalog")).length, 13);
-  await seller("seller/coverage", { pins: "788005" });
-  assert.equal((await back("coverage?pin=788005")).covered, true);
+  assert.equal("pins" in (await seller("seller/overview")).summary, false);
   await back("preferences", { saved: ["cumin"], addresses: [order] });
   assert.equal((await back("preferences")).addresses.length, 1);
   assert.ok((await back("notifications")).length);
@@ -1170,7 +1169,6 @@ test("DB-less mode serves clean catalog, health status, and safe 404/503 guards"
     assert.equal((await fetch(base + route)).status, 200, route);
   }
 
-  assert.equal((await fetch(base + "api/coverage?pin=788005")).status, 503);
   assert.equal((await fetch(base + "api/image/cumin")).status, 404);
 });
 

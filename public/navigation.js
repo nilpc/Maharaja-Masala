@@ -121,7 +121,6 @@ function adminView() {
     "catalog",
     "customers",
     "activity",
-    "settings",
   ].includes(view)
     ? view
     : "orders";

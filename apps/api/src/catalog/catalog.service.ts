@@ -2,7 +2,6 @@ import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import type { Response } from "express";
 import {
-  INDIAN_PIN_RE,
   PRODUCT_CATEGORIES,
   SEED_PRODUCTS,
   type CatalogProduct,
@@ -55,22 +54,6 @@ export class CatalogService {
     );
     check(p?.photo, "Photo unavailable", 404);
     return { mime: p.mime, buffer: Buffer.from(p.photo) };
-  }
-
-  async checkCoverage(pin: unknown): Promise<{ covered: boolean }> {
-    check(
-      typeof pin === "string" && INDIAN_PIN_RE.test(pin),
-      "Enter a six-digit PIN.",
-    );
-    check(
-      this.db.enabled,
-      "Delivery coverage check is temporarily unavailable.",
-      503,
-    );
-    const p = await this.db.one<{ pins: string }>(
-      "SELECT pins FROM shop_settings WHERE id=1",
-    );
-    return { covered: (p?.pins || "").split(",").includes(pin) };
   }
 
   async saveItem(actor: ShopUserRow, dto: SaveCatalogItemDto) {
@@ -145,25 +128,9 @@ export class CatalogService {
       "SELECT status,count(*) AS count, sum(CASE WHEN status IN ('Confirmed','Dispatched','Delivered','Closed') THEN price ELSE 0 END) AS value FROM shop_orders GROUP BY status",
     );
     const summary = await this.db.one(
-      `SELECT count(*) FILTER(WHERE manual_shipment->>'status'='Delivery attempt failed') failed,count(*) FILTER(WHERE status='Confirmed' AND delivery_partner IS NULL) unassigned,count(*) FILTER(WHERE cancellation='Requested') cancellations,(SELECT count(*) FROM shop_enquiries WHERE stage='New') enquiries,(SELECT count(*) FROM shop_updates WHERE delivery='Failed') mail,(SELECT pins FROM shop_settings WHERE id=1) pins FROM shop_orders`,
+      `SELECT count(*) FILTER(WHERE manual_shipment->>'status'='Delivery attempt failed') failed,count(*) FILTER(WHERE status='Confirmed' AND delivery_partner IS NULL) unassigned,count(*) FILTER(WHERE cancellation='Requested') cancellations,(SELECT count(*) FROM shop_enquiries WHERE stage='New') enquiries,(SELECT count(*) FROM shop_updates WHERE delivery='Failed') mail FROM shop_orders`,
     );
     return { metrics, summary };
-  }
-
-  async saveCoverage(actor: ShopUserRow, rawPins: string) {
-    return this.db.runTx(actor.id, "/seller/coverage", "", async () => {
-      const pins = cleanText(rawPins, 10000)
-        .split(/[\s,]+/)
-        .filter(Boolean);
-      check(
-        pins.every((x) => INDIAN_PIN_RE.test(x)),
-        "Check each PIN code.",
-      );
-      await this.db.rows("UPDATE shop_settings SET pins=$1 WHERE id=1", [
-        pins.join(","),
-      ]);
-      return { ok: true };
-    });
   }
 
   customers(res: Response, query: Record<string, any>) {

@@ -17,7 +17,7 @@ import { CurrentUser } from "../common/decorators/current-user.decorator";
 import type { ShopUserRow } from "../common/database.service";
 import { SellerGuard } from "../common/guards/auth.guard";
 import { CatalogService } from "./catalog.service";
-import { SaveCatalogItemDto, SaveCoverageDto } from "./dto/catalog.dto";
+import { SaveCatalogItemDto } from "./dto/catalog.dto";
 
 @ApiTags("Catalog & Admin")
 @Controller("api")
@@ -51,12 +51,6 @@ export class CatalogController {
       .send(buffer);
   }
 
-  @Get("coverage")
-  @ApiOperation({ summary: "Check whether a 6-digit Indian PIN code is served" })
-  coverage(@Query("pin") pin: string) {
-    return this.catalog.checkCoverage(pin);
-  }
-
   @Get("seller/catalog")
   @UseGuards(SellerGuard)
   @ApiCookieAuth("shop")
@@ -83,18 +77,6 @@ export class CatalogController {
   @ApiOperation({ summary: "Fetch seller dashboard metrics and attention counters" })
   overview() {
     return this.catalog.overview();
-  }
-
-  @Post("seller/coverage")
-  @HttpCode(200)
-  @UseGuards(SellerGuard)
-  @ApiCookieAuth("shop")
-  @ApiOperation({ summary: "Save serviceable delivery PIN codes" })
-  saveCoverage(
-    @CurrentUser() user: ShopUserRow,
-    @Body() dto: SaveCoverageDto,
-  ) {
-    return this.catalog.saveCoverage(user, dto.pins);
   }
 
   @Get("seller/customers")

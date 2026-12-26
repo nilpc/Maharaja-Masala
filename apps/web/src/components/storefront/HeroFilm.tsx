@@ -5,6 +5,13 @@ import Link from "next/link";
 import { HERO_SLIDES } from "@maharaja/shared";
 import { Icon } from "@/components/ui/Icons";
 
+const PHONE = "(max-width: 760px)";
+function filmSource() {
+  return window.matchMedia(PHONE).matches
+    ? "/images/spices-mobile.mp4?v=5"
+    : "/images/spices-film.mp4?v=5";
+}
+
 export function HeroFilm() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const pausedByUserRef = useRef(false);
@@ -20,14 +27,14 @@ export function HeroFilm() {
   const [scene, setScene] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [fills, setFills] = useState([0, 0, 0]);
-  const [poster, setPoster] = useState("/images/motion-poster.webp?v=4");
+  const [showPoster, setShowPoster] = useState(true);
 
   useEffect(() => {
     disposedRef.current = false;
     const v = videoRef.current;
     if (!v) return;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const phone = window.matchMedia("(max-width: 760px)");
+    const phone = window.matchMedia(PHONE);
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
     const startPaused =
       calm.matches ||
@@ -35,14 +42,8 @@ export function HeroFilm() {
       /2g/.test(conn?.effectiveType || "");
     if (startPaused) pausedByUserRef.current = true;
 
-    const applyPosterAndSrc = (shouldLoad: boolean) => {
-      const nextPoster = phone.matches
-        ? "/images/mob-cover.webp?v=4"
-        : "/images/motion-poster.webp?v=4";
-      setPoster(nextPoster);
-      const nextSrc = phone.matches
-        ? "/images/spices-mobile.mp4?v=5"
-        : "/images/spices-film.mp4?v=5";
+    const applySource = (shouldLoad: boolean) => {
+      const nextSrc = filmSource();
       if ((shouldLoad || activeSrcRef.current) && activeSrcRef.current !== nextSrc) {
         if (blobEntryRef.current && blobEntryRef.current.src !== nextSrc) {
           URL.revokeObjectURL(blobEntryRef.current.url);
@@ -62,9 +63,7 @@ export function HeroFilm() {
       }
     };
 
-    applyPosterAndSrc(false);
-
-    const onMediaChange = () => applyPosterAndSrc(false);
+    const onMediaChange = () => applySource(false);
     phone.addEventListener("change", onMediaChange);
 
     const onTime = () => {
@@ -89,7 +88,7 @@ export function HeroFilm() {
       if (!visible || document.hidden) {
         v.pause();
       } else if (!startPaused && !pausedByUserRef.current) {
-        applyPosterAndSrc(true);
+        applySource(true);
         v.play().catch(() => {});
       }
     };
@@ -122,10 +121,7 @@ export function HeroFilm() {
     const v = videoRef.current;
     if (!v) return;
     if (!activeSrcRef.current) {
-      const nextSrc =
-        window.innerWidth <= 760
-          ? "/images/spices-mobile.mp4?v=5"
-          : "/images/spices-film.mp4?v=5";
+      const nextSrc = filmSource();
       activeSrcRef.current = nextSrc;
       v.src = nextSrc;
     }
@@ -191,11 +187,7 @@ export function HeroFilm() {
   };
 
   const upgradeToBlobAndSeek = (v: HTMLVideoElement, seq: number) => {
-    const src =
-      activeSrcRef.current ||
-      (window.innerWidth <= 760
-        ? "/images/spices-mobile.mp4?v=5"
-        : "/images/spices-film.mp4?v=5");
+    const src = activeSrcRef.current || filmSource();
     if (!activeSrcRef.current) {
       activeSrcRef.current = src;
     }
@@ -306,9 +298,22 @@ export function HeroFilm() {
         playsInline
         loop
         preload="metadata"
-        poster={poster}
+        onLoadedData={() => setShowPoster(false)}
+        onPlaying={() => setShowPoster(false)}
+        onError={() => setShowPoster(true)}
         aria-label="Maharaja ground spices, whole spices, dry chillies and Maharaja Besan"
       />
+      {showPoster && (
+        <picture>
+          <source media={PHONE} srcSet="/images/mob-cover.webp?v=4" />
+          <img
+            className="hero-poster"
+            src="/images/motion-poster.webp?v=4"
+            fetchPriority="high"
+            alt=""
+          />
+        </picture>
+      )}
       <div className="wrap">
         <div className="heroText">
           <small className="origin-mark">Silchar &nbsp;&bull;&nbsp; Assam</small>

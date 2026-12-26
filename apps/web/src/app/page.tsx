@@ -106,7 +106,16 @@ export default function HomePage() {
           </Link>
         </div>
         <div className="case-art">
-          <img src="/images/trade-kitchen.webp" alt="A chef adding ground chilli to a copper kadai" loading="lazy" width="1536" height="1024" />
+          <img
+            src="/images/trade-kitchen.webp"
+            srcSet="/images/trade-kitchen-768.webp 768w, /images/trade-kitchen.webp 1536w"
+            sizes="auto, (max-width: 760px) 100vw, 50vw"
+            alt="A chef adding ground chilli to a copper kadai"
+            loading="lazy"
+            decoding="async"
+            width="1536"
+            height="1024"
+          />
         </div>
       </section>
 

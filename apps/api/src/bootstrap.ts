@@ -92,7 +92,6 @@ export async function build(
   const parseCookies = cookieParser();
   const catalogJson = express.json({ limit: "1450kb" });
   const defaultJson = express.json({ limit: "32kb" });
-  const coverageLimiter = createRateLimit(60);
 
   const postLimiters: Record<string, ReturnType<typeof createRateLimit>> = {
     "/email/start": createRateLimit(8),
@@ -199,9 +198,6 @@ export async function build(
                 return next(dbErr);
               }
             }
-          }
-          if (req.method === "GET" && req.path === "/coverage") {
-            return coverageLimiter(req, res, next);
           }
           const routeLimiter =
             req.method === "POST" ? postLimiters[req.path] : undefined;

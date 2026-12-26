@@ -41,7 +41,10 @@ export function ProductCard({
       <Link href={`/products/${active.id}`} prefetch={false}>
         <div className="photo">
           <img
-            key={active.id} src={productImageUrl(active)}
+            key={active.id}
+            src={productImageUrl(active)}
+            srcSet={active.image ? undefined : `${productImageUrl(active)} 480w, ${productImageUrl(active, true)} 1080w`}
+            sizes="auto, (max-width: 760px) 42vw, clamp(215px, 23vw, 335px)"
             alt=""
             loading="lazy"
             decoding="async"

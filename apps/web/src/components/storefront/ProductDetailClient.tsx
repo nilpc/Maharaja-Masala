@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { DishImage } from "./DishImage";
 import { useRouter } from "next/navigation";
 import {
   FLAVOUR_NOTES,
@@ -35,9 +36,9 @@ export function ProductDetailClient({ product }: { product: CatalogProduct }) {
   const thumbs = liveProduct.image
     ? [{ src: liveProduct.image, label: "Packet" }]
     : [
-        { src: `/images/${liveProduct.id}1080.webp?v=3`, label: "Packet" },
-        { src: `/images/detail${note.detailIndex}.webp`, label: "Spice illustration" },
-        { src: `/images/plate${note.recipes[0]}.webp`, label: "Serving suggestion" },
+        { src: productImageUrl(liveProduct, true), preview: productImageUrl(liveProduct), label: "Packet" },
+        { src: `/images/detail${note.detailIndex}.webp`, preview: `/images/detail${note.detailIndex}-160.webp`, label: "Spice illustration" },
+        { src: `/images/plate${note.recipes[0]}.webp`, preview: `/images/plate${note.recipes[0]}-512.webp`, label: "Serving suggestion" },
       ];
 
   const [activePic, setActivePic] = useState(0);
@@ -75,6 +76,7 @@ export function ProductDetailClient({ product }: { product: CatalogProduct }) {
             >
               <img
                 src={thumbs[activePic]?.src || productImageUrl(liveProduct, true)}
+                fetchPriority="high"
                 alt={liveProduct.name}
               />
             </button>
@@ -88,7 +90,7 @@ export function ProductDetailClient({ product }: { product: CatalogProduct }) {
                     aria-pressed={activePic === i}
                     onClick={() => setActivePic(i)}
                   >
-                    <img src={t.src} alt="" />
+                    <img src={"preview" in t ? t.preview : t.src} width={72} height={72} alt="" decoding="async" />
                   </button>
                 ))}
               </div>
@@ -196,13 +198,7 @@ export function ProductDetailClient({ product }: { product: CatalogProduct }) {
             <b>Pairs well with</b>
             <p>{note.pair}</p>
           </div>
-          <div
-            className="dishImage"
-            style={{
-              backgroundImage: `url(/images/plate${note.recipes[0]}.webp)`,
-              minHeight: 280,
-            }}
-          />
+          <DishImage id={note.recipes[0]} style={{ minHeight: 280 }} />
         </div>
       </section>
 
@@ -215,10 +211,7 @@ export function ProductDetailClient({ product }: { product: CatalogProduct }) {
             if (!r) return null;
             return (
               <Link key={rid} href={`/recipes/${rid + 1}`}>
-                <div
-                  className="dishImage"
-                  style={{ backgroundImage: `url(/images/plate${rid}.webp)` }}
-                />
+                <DishImage id={rid} />
                 <small>
                   {r.meal} · {r.minutes} min
                 </small>
