@@ -2473,11 +2473,13 @@ html { scroll-padding-top: 90px; }
 .banner.royal-pantry .wrap{padding-block:clamp(50px,6vw,92px)}
 .wholesale-note{display:grid;grid-template-columns:44% 56%;align-items:center;border-bottom:1px solid var(--edge)}
 .wholesale-note p{max-width:42ch}
-.case-art{display:flex;align-items:center;justify-content:center;isolation:isolate;background:radial-gradient(ellipse closest-side,#f9ecd0,var(--paper))}
+.case-art{display:flex;padding:7% 4% 4%;align-items:center;justify-content:center;isolation:isolate;background:radial-gradient(ellipse closest-side,#f9ecd0,var(--paper))}
 .case-art img{width:36%;margin-inline:-2%;mix-blend-mode:multiply;transform:rotate(-9deg);transition:transform .6s}
 .case-art img:nth-child(2){transform:translateY(-4%) scale(1.14);z-index:1;mix-blend-mode:multiply}
 .case-art img:last-child{transform:rotate(9deg)}
-.case-art:hover img:nth-child(2){transform:translateY(-9%) scale(1.18)}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+  .case-art:hover img:nth-child(2){transform:translateY(-8%) scale(1.16)}
+}
 @media(prefers-reduced-motion:no-preference){
 @keyframes riseRoyal{from{opacity:.15;transform:translateY(18px)}to{opacity:1;transform:none}}
 @keyframes glowRoyal{from{opacity:.3;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
@@ -2511,10 +2513,37 @@ html { scroll-padding-top: 90px; }
 .hero .controls{bottom:14px}
 .cats .circle{width:95%;margin-bottom:14px}
 .cats{gap:24px 12px}
-.wholesale-note{grid-template-columns:1fr;gap:35px}
-.case-art{grid-row:1}
+.wholesale-note{grid-template-columns:minmax(0,1fr);gap:18px;text-align:center}
+.case-art{grid-row:1;width:min(100%,480px);justify-self:center}
+.wholesale-note small{justify-content:center;font-size:11px;letter-spacing:.12em}
+.wholesale-note small::before{display:none}
+.wholesale-note h2{font-size:clamp(30px,8vw,44px);line-height:1.04}
+.wholesale-note p{margin-inline:auto;text-wrap:balance}
+.wholesale-note .cta{max-width:100%;padding-inline:20px}
+.banner.royal-pantry .wrap{padding:205px 0 38px}
 .hero .cta{padding:10px 18px}
 .benefits{padding-block:14px}
 .card h2,.card h3{font-size:21px}
 }
 @media(max-width:420px){.notice{font-size:10px}.hero .pair{gap:14px} .benefits>div{gap:8px}.benefits b{font-size:14px}.benefits span{font-size:12px}.hero .line{font-size:14px}.scene-name b{display:none}}
+
+@media (min-width:600px) and (max-width:760px){
+  .cats{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .featured .card,.recipes > a{flex-basis:44%}
+  .featured .photo{height:36vw}
+}
+@media (min-width:701px) and (max-width:1050px){
+  .wholesale-note{grid-template-columns:46% 54%;gap:0;text-align:left}
+  .wholesale-note h2{font-size:clamp(32px,4vw,42px);line-height:1.08}
+  .wholesale-note p{font-size:16px;margin-inline:0}
+  .wholesale-note small{justify-content:flex-start}
+  .case-art{grid-area:1/2;width:100%}
+}
+@media(max-width:360px){
+  .site-header .actions > a[href="/wishlist"]{display:none}
+  .notice{padding-block:5px;text-align:center}
+  .benefits{column-gap:10px}
+  .benefits svg{width:21px;flex-shrink:0}
+  .card h2,.card h3{font-size:19px}
+  .hero .cta{padding-inline:14px}
+}

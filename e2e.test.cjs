@@ -878,6 +878,9 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
 
   await t.test("mobile WCAG 2.2 headings, touch targets, input font sizes, and horizontal overflow", async () => {
     const routesToCheck = [
+      [partner, "/deliveries", "main h1"],
+      ...["/recipes", "/recipes/1", "/our-story", "/guide", "/quality", "/faq",
+        "/shipping", "/terms", "/privacy", "/wishlist"].map(route => [buyer, route, "main h1"]),
       [buyer, "/", ".featured .card"],
       [buyer, "/products", ".card"],
       [buyer, "/products/besan-flours", ".card"],
@@ -897,6 +900,25 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     for (const [page, route, readySel] of routesToCheck) {
       await page.goto(origin + route);
       await page.waitFor(`document.querySelector(${JSON.stringify(readySel)})`);
+      for (const [width, height] of [
+        [320, 568], [360, 800], [390, 844], [430, 932], [600, 960], [744, 1133],
+        [768, 1024], [820, 1180], [912, 1368], [1024, 768], [1180, 820], [1366, 1024],
+      ]) {
+        await page.setViewport(width, height, true);
+        const result = await page.eval(`(() => {
+          const art = document.querySelector(".case-art");
+          const bounds = art?.getBoundingClientRect();
+          const contained = !art || [...art.querySelectorAll("img")].every(img => {
+            const r = img.getBoundingClientRect();
+            return r.left >= bounds.left && r.right <= bounds.right &&
+              r.top >= bounds.top && r.bottom <= bounds.bottom;
+          });
+          return { contained, overflow: document.documentElement.scrollWidth - innerWidth };
+        })()`);
+        assert.ok(result.contained, route + " wholesale artwork outside background at " + width);
+        assert.ok(result.overflow <= 0, route + " horizontal overflow at " + width);
+      }
+      await page.setViewport(375, 812, true);
       const audit = await page.eval(`(() => {
         const isVisible = (el) => {
           if (el.closest("[hidden]")) return false;
