@@ -342,7 +342,6 @@ function customerTools(api, user, prefs, history) {
     }
   };
 }
-// pinCheck and wirePinChecker live in ui.js so public pages never require operations.js.
 
 function mountAlerts(api) {
   const anchor = $("#sellerViews") || $("#partnerDeliveries");

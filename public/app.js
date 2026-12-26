@@ -201,7 +201,7 @@ function detail(p){
  const n=notes[groupKey(p)]||notes[p.id]||['',0,'','',[0],0],pics=p.image?[]:[p.id+'1080','detail'+n[5],'plate'+n[4][0]]
  const related=groupedProducts(products.filter(x=>groupKey(x)!==groupKey(p))).sort((a,b)=>Number(book[n[4][0]][3].split(' ').includes(b.id))-Number(book[n[4][0]][3].split(' ').includes(a.id))).slice(0,3)
  return `<div class="wrap section"><a class="back" href="#products">← All spices</a><div class="split"><div><button class="magnify" data-magnify aria-label="Enlarge selected photo">${img(p,true)}</button><div class="thumbs">${pics.map((v,i)=>`<button data-pic="${v}" aria-label="${['Packet','Spice illustration','Serving suggestion'][i]}" aria-pressed="${i===0}"><img src="${esc(assetUrl('images/'+v+'.webp'))}" alt=""></button>`).join('')}</div></div>
- <div><small>${esc(p.category)}</small><div class="row"><h1>${esc(p.name)}</h1>${fav(p)}</div><p>${esc(p.description)}</p><label>Pack size<select aria-label="Pack size">${variantsOf(p).map(x=>`<option value="${esc(x.id)}" ${x.id===p.id?'selected':''}>${esc(x.size)} · ${esc(x.name)}</option>`).join('')}</select></label>${buy(p)}${pinCheck}<p>Price by quote · Confirm with seller</p><details><summary>Ingredients & label</summary><p>${esc(p.ingredients||'Confirm exact ingredients and allergens on the pack or request a label from the seller.')}</p></details><details><summary>Storage & shelf life</summary><p>${esc(p.storage||'Keep sealed in a cool, dry cupboard. Follow the best-before date printed on your batch.')}</p></details></div></div></div><div class="stickyBuy">${buy(p)}</div>
+ <div><small>${esc(p.category)}</small><div class="row"><h1>${esc(p.name)}</h1>${fav(p)}</div><p>${esc(p.description)}</p><label>Pack size<select aria-label="Pack size">${variantsOf(p).map(x=>`<option value="${esc(x.id)}" ${x.id===p.id?'selected':''}>${esc(x.size)} · ${esc(x.name)}</option>`).join('')}</select></label>${buy(p)}<p>Price by quote · Confirm with seller</p><details><summary>Ingredients & label</summary><p>${esc(p.ingredients||'Confirm exact ingredients and allergens on the pack or request a label from the seller.')}</p></details><details><summary>Storage & shelf life</summary><p>${esc(p.storage||'Keep sealed in a cool, dry cupboard. Follow the best-before date printed on your batch.')}</p></details></div></div></div><div class="stickyBuy">${buy(p)}</div>
  <section class="linen"><div class="wrap section split">${profile(p)}${photoFor(n[4][0])}</div></section>`+band('Recommended dishes','In the kitchen',dishCards(n[4]))+band('Pairings','Complete your spice box',grid(related),'linen')+band('Customer reviews','From our customers','<p>No verified reviews yet for this spice.</p>','center')
 }
 function enquiry(kind){
@@ -237,7 +237,6 @@ function expand(b){
 }
 function ready(){
  all('nav button[data-group]').forEach(el=>el.classList.toggle('active',groups[el.dataset.group].some(([id])=>id===route)||el.dataset.group==='Shop'&&/^(category-|item-)/.test(route)))
- wirePinChecker()
  if($('#ask')&&typeof setupEnquiryGuide==='function')setupEnquiryGuide()
  if(accounts)accounts.mount()
  all('#catalogue input').forEach(el=>el.oninput=()=>$('#selectedPacks').textContent=all('#catalogue input').reduce((s,n)=>s+Number(n.value),0)+' packs')

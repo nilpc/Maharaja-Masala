@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   FLAVOUR_NOTES,
-  INDIAN_PIN_RE,
   RECIPES,
   groupKey,
   groupedProducts,
@@ -13,7 +12,7 @@ import {
   type CatalogProduct,
 } from "@maharaja/shared";
 import { useStore } from "@/context/StoreContext";
-import { apiFetch, productImageUrl } from "@/lib/api";
+import { productImageUrl } from "@/lib/api";
 import { Icon } from "@/components/ui/Icons";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { ProductCard } from "./ProductCard";
@@ -43,43 +42,10 @@ export function ProductDetailClient({ product }: { product: CatalogProduct }) {
 
   const [activePic, setActivePic] = useState(0);
   const [qty, setQty] = useState(1);
-  const [pin, setPin] = useState("");
-  const [pinStatus, setPinStatus] = useState<{ text: string; ok: boolean } | null>(
-    null,
-  );
-  const [checkingPin, setCheckingPin] = useState(false);
 
   useEffect(() => {
     markRecent(liveProduct.id);
   }, [liveProduct.id, markRecent]);
-
-  const checkPin = async () => {
-    const cleaned = pin.trim();
-    if (!INDIAN_PIN_RE.test(cleaned)) {
-      setPinStatus({ text: "Enter a valid six-digit PIN code.", ok: false });
-      return;
-    }
-    setCheckingPin(true);
-    setPinStatus(null);
-    try {
-      const res = await apiFetch<{ covered: boolean }>(
-        `coverage?pin=${encodeURIComponent(cleaned)}`,
-      );
-      setPinStatus({
-        text: res.covered
-          ? "We serve this PIN. Share it with your quote for freight timing."
-          : "This PIN is outside our current list. Send a quote to confirm.",
-        ok: res.covered,
-      });
-    } catch (err: any) {
-      setPinStatus({
-        text: err.message || "Delivery coverage check is temporarily unavailable.",
-        ok: false,
-      });
-    } finally {
-      setCheckingPin(false);
-    }
-  };
 
   const related = groupedProducts(
     products.filter((x) => groupKey(x) !== g),
@@ -176,41 +142,6 @@ export function ProductDetailClient({ product }: { product: CatalogProduct }) {
               >
                 Add to quote
               </button>
-            </div>
-
-            <div className="ops-box" style={{ marginTop: 18 }}>
-              <label htmlFor="areaPin">Check delivery PIN code</label>
-              <div className="inline" style={{ marginTop: 6 }}>
-                <input
-                  id="areaPin"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="e.g. 788001"
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value)}
-                  style={{ flex: 1, marginTop: 0 }}
-                />
-                <button
-                  id="checkArea"
-                  type="button"
-                  className="cta"
-                  disabled={checkingPin}
-                  onClick={() => void checkPin()}
-                >
-                  {checkingPin ? "Checking…" : "Check PIN"}
-                </button>
-              </div>
-              {pinStatus && (
-                <p
-                  id="pinResult"
-                  role="status"
-                  className={pinStatus.ok ? "pin-ok" : "pin-no"}
-                  style={{ marginBottom: 0 }}
-                >
-                  {pinStatus.text}
-                </p>
-              )}
             </div>
 
             <p style={{ marginTop: 14, color: "var(--muted)" }}>

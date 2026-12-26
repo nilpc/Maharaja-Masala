@@ -51,9 +51,6 @@ const statGrid = (items, cls = "ops-stats") =>
     .map(([label, n]) => `<div><b>${esc(n)}</b>${esc(label)}</div>`)
     .join("")}</div>`;
 
-const pinCheck =
-  '<div class="ops-box"><label>Delivery PIN code<input id="areaPin" inputmode="numeric" maxlength="6"></label><button type="button" class="line" id="checkArea">Check coverage</button><p id="pinResult" role="status"></p></div>';
-
 const apiClientConfig = { onAuthLost: null };
 
 async function apiFetch(path, body) {
@@ -80,25 +77,6 @@ async function apiFetch(path, body) {
     data.offset = Number(response.headers.get("X-Page-Offset"));
   }
   return data;
-}
-
-function wirePinChecker(api = apiFetch) {
-  if (typeof document === "undefined") return;
-  const pin = document.querySelector("#checkArea");
-  if (!pin || pin.dataset.wired) return;
-  pin.dataset.wired = "1";
-  pin.onclick = async () => {
-    const out = document.querySelector("#pinResult");
-    const input = document.querySelector("#areaPin");
-    try {
-      const x = await api("coverage?pin=" + encodeURIComponent(input.value));
-      out.textContent = x.covered
-        ? "We serve this PIN. Timing is confirmed with your quote."
-        : "Request a quote for a manual delivery check.";
-    } catch (e) {
-      out.textContent = e.message;
-    }
-  };
 }
 
 function assetVer() {

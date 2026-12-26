@@ -605,7 +605,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     );
   });
 
-  await t.test("buyer browses storefront, checks PIN coverage and adds to bag", async () => {
+  await t.test("buyer browses storefront, sees no delivery checker and adds to bag", async () => {
     await buyer.goto(origin + "/");
     await buyer.waitFor(`document.querySelectorAll(".featured .card").length > 0`);
     assert.match(await buyer.eval("document.title"), /Maharaja Masala/);
@@ -664,10 +664,9 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     await buyer.waitFor(`document.querySelectorAll("#catalogue .packRow").length === 14`);
 
     await buyer.goto(origin + "/products/guntur");
-    await buyer.fill("#areaPin", "788001");
-    await buyer.click("#checkArea");
-    await buyer.waitFor(
-      `document.querySelector("#pinResult")?.textContent.includes("We serve this PIN")`,
+    assert.equal(
+      await buyer.eval('document.querySelectorAll("#areaPin, #checkArea, #pinResult").length'),
+      0,
     );
 
     await buyer.click('main .split button[data-do="add"][data-id="guntur"]');
