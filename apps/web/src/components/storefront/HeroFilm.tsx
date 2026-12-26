@@ -41,8 +41,8 @@ export function HeroFilm() {
         : "/images/motion-poster.webp?v=4";
       setPoster(nextPoster);
       const nextSrc = phone.matches
-        ? "/images/spices-mobile.mp4?v=4"
-        : "/images/spices-film.mp4?v=4";
+        ? "/images/spices-mobile.mp4?v=5"
+        : "/images/spices-film.mp4?v=5";
       if ((shouldLoad || activeSrcRef.current) && activeSrcRef.current !== nextSrc) {
         if (blobEntryRef.current && blobEntryRef.current.src !== nextSrc) {
           URL.revokeObjectURL(blobEntryRef.current.url);
@@ -84,14 +84,20 @@ export function HeroFilm() {
     v.addEventListener("play", onPlay);
     v.addEventListener("pause", onPause);
 
-    const io = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) {
+    let visible = false;
+    const syncPlayback = () => {
+      if (!visible || document.hidden) {
         v.pause();
       } else if (!startPaused && !pausedByUserRef.current) {
         applyPosterAndSrc(true);
         v.play().catch(() => {});
       }
+    };
+    const io = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      syncPlayback();
     });
+    document.addEventListener("visibilitychange", syncPlayback);
     io.observe(v);
 
     return () => {
@@ -107,6 +113,7 @@ export function HeroFilm() {
       v.removeEventListener("timeupdate", onTime);
       v.removeEventListener("play", onPlay);
       v.removeEventListener("pause", onPause);
+      document.removeEventListener("visibilitychange", syncPlayback);
       io.disconnect();
     };
   }, []);
@@ -117,8 +124,8 @@ export function HeroFilm() {
     if (!activeSrcRef.current) {
       const nextSrc =
         window.innerWidth <= 760
-          ? "/images/spices-mobile.mp4?v=4"
-          : "/images/spices-film.mp4?v=4";
+          ? "/images/spices-mobile.mp4?v=5"
+          : "/images/spices-film.mp4?v=5";
       activeSrcRef.current = nextSrc;
       v.src = nextSrc;
     }
@@ -187,8 +194,8 @@ export function HeroFilm() {
     const src =
       activeSrcRef.current ||
       (window.innerWidth <= 760
-        ? "/images/spices-mobile.mp4?v=4"
-        : "/images/spices-film.mp4?v=4");
+        ? "/images/spices-mobile.mp4?v=5"
+        : "/images/spices-film.mp4?v=5");
     if (!activeSrcRef.current) {
       activeSrcRef.current = src;
     }
@@ -328,6 +335,7 @@ export function HeroFilm() {
               <button
                 key={s[0]}
                 type="button"
+                aria-current={scene === i ? "step" : undefined}
                 aria-label={`${s[0]} ${s[1]}`}
                 onClick={() => jumpScene(i)}
               >

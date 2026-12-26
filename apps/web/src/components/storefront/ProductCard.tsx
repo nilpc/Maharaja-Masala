@@ -42,7 +42,7 @@ export function ProductCard({
         <div className="photo">
           <img
             src={productImageUrl(active)}
-            alt={active.name}
+            alt=""
             loading="lazy"
             decoding="async"
           />

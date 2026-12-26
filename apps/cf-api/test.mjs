@@ -332,6 +332,16 @@ test("cf-api full D1-only (+ optional R2) + COD + PDF/XLSX + Cron integration", 
     assert.equal(step.status, 200, JSON.stringify(step.data));
     orderRev = step.data.revision;
 
+    for (const action of ["fail", "retry", "retryOut"]) {
+      const failed = action === "fail";
+      step = await (failed ? partner : seller).json("POST",
+        failed ? "/api/partner/deliveries" : "/api/seller/manual-delivery",
+        { id: orderId, revision: orderRev, action,
+          ...(failed ? { reason: "Recipient unavailable" } : { from: today, to: twoDays }) });
+      assert.equal(step.status, 200, JSON.stringify(step.data));
+      orderRev = step.data.revision;
+    }
+
     const handover = await buyer.json("GET", `/api/orders/${orderId}/handover`);
     assert.equal(handover.status, 200, JSON.stringify(handover.data));
     assert.match(String(handover.data.code), /^\d{6}$/);
@@ -376,6 +386,12 @@ test("cf-api full D1-only (+ optional R2) + COD + PDF/XLSX + Cron integration", 
     assert.ok(rJson.data.stats.settled >= 1150);
     assert.equal(rJson.data.sections.length, 6);
 
+    const filtered = await seller.json("GET", "/api/seller/reports?format=json&from=2000-01-01&to=2000-01-02");
+    assert.equal(filtered.data.stats.orders, 0);
+    const summary = await seller.json("GET", "/api/seller/orders?summary=1&status=Delivered&q=" + orderId);
+    assert.equal(summary.data.summary.delivered, 1, JSON.stringify(summary.data.summary));
+    assert.equal(summary.data.summary.revenue, 1150);
+    assert.ok(summary.data.summary.top.length);
     const rPdf = await seller.req("GET", "/api/seller/reports?format=pdf");
     assert.equal(rPdf.status, 200);
     assert.match(rPdf.headers.get("content-type") || "", /application\/pdf/);
@@ -501,7 +517,12 @@ test("cf-api full D1-only (+ optional R2) + COD + PDF/XLSX + Cron integration", 
       pin: "788005",
       items: [{ id: firstSku.id, qty: 1 }],
     };
-    const resA = await guestA.json("POST", "/api/orders/guest", payloadA);
+    const contender = new Client();
+    const submissions = await Promise.all([guestA, contender].map(client =>
+      client.json("POST", "/api/orders/guest", payloadA)));
+    assert.equal(submissions.filter(r => r.status === 201).length, 1);
+    const resA = submissions.find(r => r.status === 201);
+    if (submissions[1] === resA) guestA.cookies = contender.cookies;
     assert.equal(resA.status, 201, JSON.stringify(resA.data));
     assert.equal(resA.data.created, true);
     assert.equal(resA.data.guestAccount, true);

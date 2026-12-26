@@ -3,6 +3,7 @@ import { logAudit } from "../db";
 import {
   check,
   checkRateLimit,
+  checkChallenge,
   cleanText,
   emailOf,
   isId,
@@ -22,6 +23,7 @@ export async function handleEnquiriesRoute(
   if (m === "POST" && p === "/api/enquiries") {
     await checkRateLimit(env, req, "enquiries", 20, 600);
     const dto = await readJsonBody(req);
+    await checkChallenge(ctx, dto.challenge, "enquiry");
     const source =
       dto.category === "Distribution" &&
       ["Wholesale", "Contact"].includes(String(dto.source))

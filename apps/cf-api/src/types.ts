@@ -1,5 +1,7 @@
 export interface Env {
   DB: D1Database;
+  TURNSTILE_SECRET_KEY?: string;
+  TURNSTILE_SITE_KEY?: string;
   MEDIA_BUCKET?: R2Bucket;
   AUTH_SECRET?: string;
   CRON_SECRET?: string;

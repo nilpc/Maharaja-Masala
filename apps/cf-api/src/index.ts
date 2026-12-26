@@ -119,6 +119,7 @@ export default {
       cookies: parseCookies(req.headers.get("cookie")),
     };
 
+    let handlersName = "request";
     try {
       assertSameOrigin(ctx);
 
@@ -133,6 +134,7 @@ export default {
         handleReportsRoute,
       ];
       for (const h of handlers) {
+        handlersName = h.name;
         const res = await h(ctx);
         if (res) return res;
       }
@@ -149,8 +151,9 @@ export default {
       console.error(
         JSON.stringify({
           event: "cf_api_error",
-          path: ctx.url.pathname,
-          message: err instanceof Error ? err.message : String(err),
+          requestId: crypto.randomUUID(),
+          handler: handlersName,
+          type: err instanceof Error ? err.name : "Unknown",
         }),
       );
       const msg = "Something went wrong. Please try again.";

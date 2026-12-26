@@ -1,5 +1,5 @@
 import type { ReportResponse } from "@maharaja/shared";
-import { hydrateOrderRow, isIsoBetweenIstDates, parseJson, toIstDate, toIstMonth } from "../db";
+import { hydrateOrderRow, toIstDate, toIstMonth } from "../db";
 import { check } from "../http";
 import { buildReportXlsx, renderReportPdf } from "../pdf-xlsx";
 import type { ReqCtx } from "../types";
@@ -75,25 +75,25 @@ export async function handleReportsRoute(
   const to = validateDate(ctx.url.searchParams.get("to"));
   check(!from || !to || from <= to, "Start date must be on or before the end date.");
 
-  const [orderRes, custRes, partRes] = await Promise.all([
-    ctx.env.DB.prepare("SELECT * FROM shop_orders").all<Record<string, any>>(),
-    ctx.env.DB.prepare("SELECT id, email, profile FROM shop_customers").all<Record<string, any>>(),
-    ctx.env.DB.prepare("SELECT customer_id, name FROM shop_delivery_partners").all<Record<string, any>>(),
-  ]);
-
-  const customers = new Map(
-    (custRes.results || []).map((c) => [
-      String(c.id),
-      { email: String(c.email), profile: parseJson<Record<string, any>>(c.profile, {}) },
-    ]),
-  );
-  const partners = new Map(
-    (partRes.results || []).map((p) => [String(p.customer_id), String(p.name)]),
-  );
-
-  const orders = (orderRes.results || [])
-    .map((r) => hydrateOrderRow(r)!)
-    .filter((o) => isIsoBetweenIstDates(o.created, from, to));
+  // ISO UTC timestamps preserve index order. Convert IST boundaries once.
+  const filters: string[] = [];
+  const dates: string[] = [];
+  if (from) {
+    filters.push("o.created >= ?");
+    dates.push(new Date(from + "T00:00:00+05:30").toISOString());
+  }
+  if (to) {
+    filters.push("o.created < ?");
+    dates.push(new Date(Date.parse(to + "T00:00:00+05:30") + 86400000).toISOString());
+  }
+  const where = filters.length ? "WHERE " + filters.join(" AND ") : "";
+  const rows = await ctx.env.DB.prepare(
+    `SELECT o.*, c.email AS buyer_email, json_extract(c.profile, '$.name') AS buyer_name,
+            p.name AS partner_name
+       FROM shop_orders o JOIN shop_customers c ON c.id = o.customer
+       LEFT JOIN shop_delivery_partners p ON p.customer_id = o.delivery_partner
+       ${where}`,
+  ).bind(...dates).all<Record<string, any>>();
 
   let totalDelivered = 0;
   let totalGross = 0;
@@ -109,7 +109,8 @@ export async function handleReportsRoute(
   const partMap = new Map<string, { id: string; name: string; jobs: number; deliv: number; attempts: number; returns: number; settled: number; due: number }>();
   const outstanding: Array<{ sortAt: string; id: string; row: [string, string, string, string, number] }> = [];
 
-  for (const o of orders) {
+  for (const row of rows.results) {
+    const o = hydrateOrderRow(row)!;
     buyerSet.add(o.customer);
     const delivered =
       o.status === "Delivered" ||
@@ -172,10 +173,9 @@ export async function handleReportsRoute(
       demandMap.set(k, d);
     }
 
-    const cust = customers.get(o.customer);
     const cEntry = custMap.get(o.customer) || {
-      name: String(cust?.profile?.name || o.contact?.name || ""),
-      email: cust?.email || "",
+      name: String(row.buyer_name || o.contact?.name || ""),
+      email: row.buyer_email || "",
       reqs: 0,
       deliv: 0,
       gross: 0,
@@ -189,10 +189,10 @@ export async function handleReportsRoute(
     if (istDate > cEntry.latest) cEntry.latest = istDate;
     custMap.set(o.customer, cEntry);
 
-    if (o.delivery_partner && partners.has(o.delivery_partner)) {
+    if (o.delivery_partner && row.partner_name) {
       const pEntry = partMap.get(o.delivery_partner) || {
         id: o.delivery_partner,
-        name: partners.get(o.delivery_partner)!,
+        name: String(row.partner_name),
         jobs: 0,
         deliv: 0,
         attempts: 0,
@@ -263,7 +263,7 @@ export async function handleReportsRoute(
     to,
     scope,
     stats: {
-      orders: orders.length,
+      orders: rows.results.length,
       delivered: totalDelivered,
       buyers: buyerSet.size,
       gross: totalGross,

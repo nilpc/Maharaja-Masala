@@ -263,7 +263,7 @@ export async function dispatchUpdate(
         event: "mail_dispatch_failed",
         orderId,
         revision,
-        reason: err instanceof Error ? err.message : "unknown",
+        reason: err instanceof Error ? err.name : "unknown",
       }),
     );
   }
@@ -293,8 +293,10 @@ export async function runCronTick(
   const candidates = await env.DB.prepare(
     `SELECT id, revision, price, tracking, quote_window
      FROM shop_orders
-     WHERE status = 'Priced' AND cancellation <> 'Requested' AND reminded = 0`,
-  ).all<Record<string, any>>();
+     WHERE status = 'Priced' AND cancellation <> 'Requested' AND reminded = 0
+       AND json_extract(quote_window, '$.expiry') BETWEEN ?1 AND ?2
+     ORDER BY json_extract(quote_window, '$.expiry'), id LIMIT 8`,
+  ).bind(today, tomorrow).all<Record<string, any>>();
 
   const reminded: Array<{ id: string; rev: number }> = [];
   for (const row of candidates.results || []) {
@@ -341,8 +343,8 @@ export async function runCronTick(
      WHERE (order_id, revision) IN (
        SELECT order_id, revision FROM shop_updates
        WHERE due < ?1 AND created < ?2 AND created > ?3
-         AND delivery NOT IN ('Sent', 'Skipped') AND attempts < 6
-       ORDER BY due ASC LIMIT 10
+         AND delivery <> 'Sent' AND delivery <> 'Skipped' AND attempts < 6
+       ORDER BY due ASC LIMIT 6
      ) RETURNING order_id, revision`,
   )
     .bind(nowIso, newest, oldest, snooze)

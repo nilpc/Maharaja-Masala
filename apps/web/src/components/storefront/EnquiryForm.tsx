@@ -1,5 +1,7 @@
 "use client";
 
+import { Challenge } from "@/components/ui/Challenge";
+
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -53,7 +55,9 @@ export function EnquiryForm({
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
+  const touched = useRef(new Set<string>());
   const pendingRef = useRef<{ snapshot: string; id: string } | null>(null);
 
   useEffect(() => {
@@ -63,15 +67,16 @@ export function EnquiryForm({
   useEffect(() => {
     const user = session?.user;
     if (!user) return;
-    if (!name && user.profile?.name) setName(user.profile.name);
-    if (!city && user.profile?.city) setCity(user.profile.city);
-    if (!email && user.email && !isPhoneAccountEmail(user.email)) {
-      setEmail(user.email);
+    if (!touched.current.has("name") && user.profile?.name) setName((prev) => prev || user.profile?.name || "");
+    if (!touched.current.has("city") && user.profile?.city) setCity((prev) => prev || user.profile?.city || "");
+    if (!touched.current.has("email") && user.email && !isPhoneAccountEmail(user.email)) {
+      setEmail((prev) => prev || user.email);
     }
   }, [session?.user]);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const challenge = new FormData(e.currentTarget as HTMLFormElement).get("cf-turnstile-response");
     if (busy) return;
     setStatus("");
     setError("");
@@ -84,6 +89,7 @@ export function EnquiryForm({
     try {
       const receipt = await apiFetch<{ id: string }>("enquiries", {
         ...payload,
+        ...(challenge ? { challenge } : {}),
         requestId: pendingRef.current.id,
       });
       pendingRef.current = null;
@@ -97,6 +103,7 @@ export function EnquiryForm({
     } catch (err: any) {
       setError(err.message || "Unable to send enquiry. Please try again.");
     } finally {
+      setAttempt((n) => n + 1);
       setBusy(false);
     }
   };
@@ -117,7 +124,7 @@ export function EnquiryForm({
           </p>
         </div>
 
-        <form id="ask" data-source={source} onSubmit={onSubmit}>
+        <form id="ask" data-source={source} onInput={(e) => touched.current.add((e.target as HTMLInputElement).name)} onSubmit={onSubmit}>
           <label>
             Enquiry type
             <select
@@ -179,6 +186,7 @@ export function EnquiryForm({
               onChange={(e) => setMessage(e.target.value)}
             />
           </label>
+          {session?.turnstileSiteKey && <Challenge key={attempt} siteKey={session.turnstileSiteKey} action="enquiry" />}
           <button type="submit" className="cta" disabled={busy}>
             {category === "Distribution"
               ? "Send partnership enquiry →"

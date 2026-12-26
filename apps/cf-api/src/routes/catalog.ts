@@ -116,13 +116,22 @@ export async function handleCatalogRoute(ctx: ReqCtx): Promise<Response | null> 
   const m = req.method;
 
   if (m === "GET" && p === "/api/catalog") {
+    // Cache only the anonymous catalogue. Checkout always reads current D1 data.
+    const key = env.APP_ORIGIN && !env.ALLOW_DEV_OTP
+      ? new Request(new URL("/api/catalog", env.APP_ORIGIN)) : null;
+    if (key) {
+      const hit = await caches.default.match(key);
+      if (hit) return hit;
+    }
     const items = await listCatalog(env, false);
-    return json(items, {
+    const response = json(items, {
       headers: {
         "Cache-Control":
           "public, max-age=30, s-maxage=120, stale-while-revalidate=600",
       },
     });
+    if (key) ctx.ctx.waitUntil(caches.default.put(key, response.clone()));
+    return response;
   }
 
   // R2-backed media route with native HTTP 206 byte-range seeking for hero MP4 videos!

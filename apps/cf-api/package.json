@@ -10,7 +10,7 @@
     "migrate:local": "wrangler d1 migrations apply maharaja-masala --local",
     "migrate:remote": "wrangler d1 migrations apply maharaja-masala --remote",
     "test": "node --test test.mjs",
-    "test:scheduled": "wrangler deploy --dry-run --outdir .wrangler/check && node --test scheduled.test.mjs"
+    "test:scheduled": "wrangler deploy --dry-run --outdir .wrangler/check && node --test scheduled.test.mjs local-flow.test.mjs"
   },
   "dependencies": {
     "@maharaja/shared": "*"

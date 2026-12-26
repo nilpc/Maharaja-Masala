@@ -6,6 +6,7 @@ import {
   check,
   checkOrderVersion,
   checkRateLimit,
+  checkChallenge,
   cleanText,
   deliveryWindow,
   details,
@@ -193,37 +194,16 @@ export async function handleOrdersRoute(ctx: ReqCtx): Promise<Response | null> {
     const offset = parseOffset(url.searchParams.get("offset"));
     const q = String(url.searchParams.get("q") || "").toLowerCase().replace(/^mm-/, "");
 
-    let total: number;
-    let page: ReturnType<typeof hydrateOrderRow>[];
-    if (!q) {
-      const totalRow = await env.DB.prepare(
-        "SELECT COUNT(*) AS cnt FROM shop_orders WHERE customer = ?1",
-      )
-        .bind(user.id)
-        .first<{ cnt: number }>();
-      const rows = await env.DB.prepare(
-        "SELECT * FROM shop_orders WHERE customer = ?1 ORDER BY created DESC, id ASC LIMIT ?2 OFFSET ?3",
-      )
-        .bind(user.id, size, offset)
-        .all<Record<string, any>>();
-      total = Number(totalRow?.cnt || 0);
-      page = (rows.results || []).map((r) => hydrateOrderRow(r)!);
-    } else {
-      const rows = await env.DB.prepare(
-        "SELECT * FROM shop_orders WHERE customer = ?1 ORDER BY created DESC, id ASC",
-      )
-        .bind(user.id)
-        .all<Record<string, any>>();
-      const matched = (rows.results || [])
-        .map((r) => hydrateOrderRow(r)!)
-        .filter((o) =>
-          `${o.id}${JSON.stringify(o.lines)}${o.status}${o.created.slice(0, 10)}`
-            .toLowerCase()
-            .includes(q),
-        );
-      total = matched.length;
-      page = matched.slice(offset, offset + size);
-    }
+    const filter = "FROM shop_orders WHERE customer = ?1" +
+      (q ? " AND instr(lower(id || lines || status || substr(created,1,10)), ?2) > 0" : "");
+    const args = q ? [user.id, q] : [user.id];
+    const [count, rows] = await env.DB.batch<Record<string, any>>([
+      env.DB.prepare(`SELECT COUNT(*) AS cnt ${filter}`).bind(...args),
+      env.DB.prepare(`SELECT * ${filter} ORDER BY created DESC, id ASC LIMIT ? OFFSET ?`)
+        .bind(...args, size, offset),
+    ]);
+    const total = Number(count.results[0].cnt);
+    const page = rows.results.map((r) => hydrateOrderRow(r));
 
     const orderList = page.filter((o): o is NonNullable<typeof o> => Boolean(o));
     const timelines = await fetchUpdatesForOrders(
@@ -310,6 +290,7 @@ export async function handleOrdersRoute(ctx: ReqCtx): Promise<Response | null> {
   if (m === "POST" && p === "/api/orders/guest") {
     await checkRateLimit(env, req, "guest_orders", 10, 600);
     const dto = await readJsonBody(req);
+    await checkChallenge(ctx, dto.challenge, "guest");
     const contact = details(dto);
     const lines = orderLines(dto.items, await listCatalog(env, false));
     check(isId(dto.requestId), "Check your request and try again.");
@@ -395,17 +376,18 @@ export async function handleOrdersRoute(ctx: ReqCtx): Promise<Response | null> {
       emailUpdates: false,
     });
 
-    await env.DB.batch([
+    const [guest] = await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO shop_customers(id, email, google_sub, profile, preferences)
-         VALUES(?1, ?2, NULL, ?3, ?4)`,
-      ).bind(customerId, guestEmail, contactStr, prefsStr),
+         SELECT ?1, ?2, NULL, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM shop_orders WHERE request_id = ?5)`,
+      ).bind(customerId, guestEmail, contactStr, prefsStr, dto.requestId),
       env.DB.prepare(
         `INSERT INTO shop_orders(id, customer, request_id, contact, lines, status, created, updated, manual_workflow)
-         VALUES(?1, ?2, ?3, ?4, ?5, 'Received', ?6, ?6, 1)`,
+         SELECT ?1, ?2, ?3, ?4, ?5, 'Received', ?6, ?6, 1 WHERE EXISTS (SELECT 1 FROM shop_customers WHERE id = ?2)`,
       ).bind(orderId, customerId, dto.requestId, contactStr, linesStr, nowIso),
     ]);
 
+    check(guest.meta.changes === 1, "Order already submitted. Refresh your history.", 409);
     const { cookie } = await issueCustomerSession(ctx, customerId, 30, false);
     await queueOrderUpdate(env.DB, orderId, 0, "Received", null, "");
     ctx.ctx.waitUntil(dispatchUpdate(env, orderId, 0));
@@ -688,34 +670,31 @@ export async function handleOrdersRoute(ctx: ReqCtx): Promise<Response | null> {
     const q = String(url.searchParams.get("q") || "").toLowerCase().replace(/^mm-/, "");
     const status = String(url.searchParams.get("status") || "");
     const offset = parseOffset(url.searchParams.get("offset"));
-    const sort = url.searchParams.get("sort") === "oldest" ? 1 : -1;
-
-    const rows = await env.DB.prepare(
-      `SELECT o.*, c.email AS customer_email
-       FROM shop_orders o
-       JOIN shop_customers c ON c.id = o.customer`,
-    ).all<Record<string, any>>();
-
-    const matched = (rows.results || [])
-      .map((r) => ({ order: hydrateOrderRow(r)!, email: String(r.customer_email) }))
-      .filter(({ order: o, email }) => {
-        if (q) {
-          const hay = `${o.id}${o.status}${JSON.stringify(o.contact)}${JSON.stringify(o.lines)}${email}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        if (!status) return true;
-        if (status === "requests") return o.cancellation === "Requested";
-        if (status === "active") {
-          return !["Delivered", "Closed", "Cancelled"].includes(o.status);
-        }
-        return o.status === status;
-      })
-      .sort((a, b) => {
-        const cmp = a.order.created.localeCompare(b.order.created);
-        return cmp !== 0 ? cmp * sort : a.order.id.localeCompare(b.order.id);
-      });
-
-    const page = matched.slice(offset, offset + 50);
+    const args: string[] = [];
+    const where: string[] = [];
+    if (status === "requests") where.push("o.cancellation = 'Requested'");
+    else if (status === "active") where.push("o.status NOT IN ('Delivered','Closed','Cancelled')");
+    else if (status) {
+      where.push("o.status = ?");
+      args.push(status);
+    }
+    if (q) {
+      where.push("instr(lower(o.id || o.status || o.contact || o.lines || c.email), ?) > 0");
+      args.push(q);
+    }
+    const filter = where.length ? " WHERE " + where.join(" AND ") : "";
+    const join = " JOIN shop_customers c ON c.id = o.customer";
+    const source = " FROM shop_orders o" + (q ? join : "") + filter;
+    const direction = url.searchParams.get("sort") === "oldest" ? "ASC" : "DESC";
+    const [count, rows] = await env.DB.batch<Record<string, any>>([
+      env.DB.prepare("SELECT COUNT(*) AS cnt" + source).bind(...args),
+      env.DB.prepare(`SELECT o.*, c.email AS customer_email FROM shop_orders o${join}${filter}
+        ORDER BY o.created ${direction}, o.id ASC LIMIT 50 OFFSET ?`).bind(...args, offset),
+    ]);
+    const total = Number(count.results[0].cnt);
+    const page = rows.results.map((r) => ({
+      order: hydrateOrderRow(r)!, email: String(r.customer_email),
+    }));
     const noticesMap = await fetchUpdatesForOrders(
       env.DB,
       page.map(({ order }) => order.id),
@@ -728,74 +707,43 @@ export async function handleOrdersRoute(ctx: ReqCtx): Promise<Response | null> {
     }));
 
     if (url.searchParams.get("summary") !== "1") {
-      return pagedJson(items, matched.length, offset);
+      return pagedJson(items, total, offset);
     }
 
     const days = [7, 30].includes(Number(url.searchParams.get("days")))
       ? Number(url.searchParams.get("days"))
       : 0;
-    const cutoffMs = days > 0 ? Date.now() - days * 86_400_000 : 0;
-
-    let periodTotal = 0;
-    let delivered = 0;
-    let revenue = 0;
-    let outstanding = 0;
-    let cancelled = 0;
-    let received = 0;
-    let active = 0;
-    let completed = 0;
-    let requests = 0;
-    const topMap = new Map<string, number>();
-
-    for (const { order: o } of matched) {
-      const inPeriod = days === 0 || Date.parse(o.created) >= cutoffMs;
-      const isDeliv =
-        o.status === "Delivered" ||
-        (o.status === "Closed" &&
-          o.activity.some((a) => a.status === "Delivered"));
-      if (inPeriod) {
-        periodTotal += 1;
-        if (isDeliv) {
-          delivered += 1;
-          revenue += Number(o.price || 0);
-          for (const ln of o.lines) {
-            topMap.set(ln.name, (topMap.get(ln.name) || 0) + Number(ln.qty || 0));
-          }
-        }
-        if (["Priced", "Confirmed", "Dispatched"].includes(o.status)) {
-          outstanding += Number(o.price || 0);
-        }
-        if (o.status === "Cancelled") cancelled += 1;
-      }
-      if (o.status === "Received") received += 1;
-      if (!["Delivered", "Closed", "Cancelled"].includes(o.status)) active += 1;
-      if (o.status === "Delivered") completed += 1;
-      if (o.cancellation === "Requested") requests += 1;
-    }
-
-    const top = [...topMap.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, 3);
-
+    const cutoff = days ? new Date(Date.now() - days * 86400000).toISOString() : "";
+    const delivered = `(o.status = 'Delivered' OR (o.status = 'Closed' AND EXISTS
+      (SELECT 1 FROM json_each(o.activity) WHERE json_extract(value,'$.status') = 'Delivered')))`;
+    const [metrics, leaders] = await env.DB.batch<Record<string, string | number>>([
+      env.DB.prepare(`SELECT
+        count(*) FILTER (WHERE recent) AS period_total,
+        count(*) FILTER (WHERE recent AND fulfilled) AS delivered,
+        coalesce(sum(price) FILTER (WHERE recent AND fulfilled),0) AS revenue,
+        coalesce(sum(price) FILTER (WHERE recent AND status IN ('Priced','Confirmed','Dispatched')),0) AS outstanding,
+        count(*) FILTER (WHERE recent AND status = 'Cancelled') AS cancelled,
+        count(*) FILTER (WHERE status = 'Received') AS received,
+        count(*) FILTER (WHERE status NOT IN ('Delivered','Closed','Cancelled')) AS active,
+        count(*) FILTER (WHERE status = 'Delivered') AS completed,
+        count(*) FILTER (WHERE cancellation = 'Requested') AS requests
+        FROM (SELECT o.status, o.cancellation, o.price, o.created >= ? AS recent,
+                     ${delivered} AS fulfilled ${source})`).bind(cutoff, ...args),
+      env.DB.prepare(`SELECT json_extract(line.value,'$.name') AS name,
+        sum(json_extract(line.value,'$.qty')) AS qty
+        FROM (SELECT o.lines ${source} ${where.length ? "AND" : "WHERE"}
+          o.created >= ? AND ${delivered}) orders, json_each(orders.lines) line
+        GROUP BY name ORDER BY qty DESC, name COLLATE NOCASE LIMIT 3`).bind(...args, cutoff),
+    ]);
+    const top = leaders.results.map((row) => [row.name, row.qty]);
     return json(
       {
         items,
-        summary: {
-          period_total: periodTotal,
-          delivered,
-          revenue,
-          outstanding,
-          cancelled,
-          received,
-          active,
-          completed,
-          requests,
-          top: top.length ? top : null,
-        },
+        summary: { ...metrics.results[0], top: top.length ? top : null },
       },
       {
         headers: {
-          "X-Total-Count": String(matched.length),
+          "X-Total-Count": String(total),
           "X-Page-Offset": String(offset),
         },
       },

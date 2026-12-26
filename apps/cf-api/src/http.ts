@@ -362,3 +362,20 @@ export async function checkRateLimit(
     throw new AppError("Too many requests. Please wait and try again.", 429);
   }
 }
+
+// Only enabled on the D1 Worker when the operator provisions a widget.
+export async function checkChallenge(ctx: ReqCtx, token: unknown, action: string) {
+  const { TURNSTILE_SECRET_KEY: secret, TURNSTILE_SITE_KEY: siteKey, APP_ORIGIN } = ctx.env;
+  if (!secret && !siteKey) return;
+  check(secret && siteKey && APP_ORIGIN, "Verification is unavailable. Please contact us.", 503);
+  check(typeof token === "string" && token.length > 0 && token.length <= 2048,
+    "Complete the verification and try again.", 400);
+  const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+    method: "POST", body: new URLSearchParams({ secret, response: token }),
+    signal: AbortSignal.timeout(8000),
+  });
+  check(response.ok, "Verification unavailable. Please retry.", 503);
+  const result = await response.json<{success: boolean; action: string; hostname: string}>();
+  check(result.success && result.action === action && result.hostname === new URL(APP_ORIGIN).hostname,
+    "Verification expired. Please retry.", 403);
+}

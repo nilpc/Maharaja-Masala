@@ -1,5 +1,7 @@
 "use client";
 
+import { Challenge } from "@/components/ui/Challenge";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -30,21 +32,23 @@ export function CartClient() {
   const [street, setStreet] = useState("");
   const [city, setCity] = useState("");
   const [pin, setPin] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     const p = session?.user?.profile;
     if (!p) return;
-    if (!name && p.name) setName(p.name);
-    if (!phone && p.phone) setPhone(p.phone);
-    if (!street && p.street) setStreet(p.street);
-    if (!city && p.city) setCity(p.city);
-    if (!pin && p.pin) setPin(p.pin);
+    if (p.name) setName((prev) => prev || p.name || "");
+    if (p.phone) setPhone((prev) => prev || p.phone || "");
+    if (p.street) setStreet((prev) => prev || p.street || "");
+    if (p.city) setCity((prev) => prev || p.city || "");
+    if (p.pin) setPin((prev) => prev || p.pin || "");
   }, [session?.user?.profile]);
 
   const placeOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    const challenge = new FormData(e.currentTarget as HTMLFormElement).get("cf-turnstile-response");
     if (session === null || busy) return;
     setError("");
     setBusy(true);
@@ -81,6 +85,7 @@ export function CartClient() {
       const endpoint = signedIn ? "orders" : "orders/guest";
       const res = await apiFetch<{ id: string; guestAccount?: boolean }>(endpoint, {
         ...payload,
+        ...(challenge ? { challenge } : {}),
         requestId,
       });
       try {
@@ -99,6 +104,7 @@ export function CartClient() {
     } catch (err: any) {
       setError(err.message || "Could not submit request. Please try again.");
     } finally {
+      setAttempt((n) => n + 1);
       setBusy(false);
     }
   };
@@ -251,6 +257,7 @@ export function CartClient() {
                     />
                   </label>
                 </div>
+                {!session.user && session.turnstileSiteKey && <Challenge key={attempt} siteKey={session.turnstileSiteKey} action="guest" />}
                 <button
                   type="submit"
                   className="cta"

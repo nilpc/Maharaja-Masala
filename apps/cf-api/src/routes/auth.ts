@@ -90,7 +90,8 @@ export async function who(ctx: ReqCtx): Promise<ShopUserRow | null> {
       ctx.shopUser = null;
       return null;
     }
-    if (ctx.req.method === "POST" || ctx.url.pathname.endsWith("/session")) {
+    if (Date.now() - seenMs >= 60000 && ctx.url.pathname !== "/api/activity" &&
+        (ctx.req.method === "POST" || ctx.url.pathname.endsWith("/session"))) {
       await ctx.env.DB.prepare(
         "UPDATE shop_sessions SET seen = ?2 WHERE digest = ?1",
       )
@@ -241,6 +242,7 @@ export async function handleAuthRoute(ctx: ReqCtx): Promise<Response | null> {
     const body: SessionResponse = {
       enabled: true,
       emailLogin: isEmailConfigured(env),
+      turnstileSiteKey: env.TURNSTILE_SECRET_KEY ? env.TURNSTILE_SITE_KEY : undefined,
       emailTestMode: env.RESEND_TEST_RECIPIENT !== undefined,
       clientId: env.GOOGLE_CLIENT_ID || "",
       nonce,
@@ -252,7 +254,7 @@ export async function handleAuthRoute(ctx: ReqCtx): Promise<Response | null> {
 
   if (m === "POST" && p === "/api/activity") {
     const user = await who(ctx);
-    if (user?.session_digest) {
+    if (user?.session_digest && Date.now() - Date.parse(user.seen || "") >= 60000) {
       await env.DB.prepare(
         "UPDATE shop_sessions SET seen = ?2 WHERE digest = ?1",
       )

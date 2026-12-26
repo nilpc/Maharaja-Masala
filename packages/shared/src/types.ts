@@ -48,6 +48,7 @@ export interface PublicUser {
 export interface SessionResponse {
   enabled: boolean;
   emailLogin: boolean;
+  turnstileSiteKey?: string;
   emailTestMode?: boolean;
   emailUpdatesAvailable?: boolean;
   clientId: string;
