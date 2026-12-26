@@ -1,0 +1,12 @@
+*
+!package.json
+!package-lock.json
+!apps/*/package.json
+!packages/shared/package.json
+!packages/shared/tsconfig.json
+!packages/shared/src/**
+!apps/api/tsconfig.json
+!apps/api/src/**
+!schema.sql
+!cod.sql
+!operations.sql

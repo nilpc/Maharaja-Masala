@@ -37,7 +37,11 @@ jobs:
 
       - run: npm test
 
+      - run: npm -w @maharaja/cf-api run test:scheduled
+
       - run: npm run test:e2e
+
+      - run: docker build -f apps/api/Dockerfile -t maharaja-api:ci .
 
   docker:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'

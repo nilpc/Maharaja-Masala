@@ -318,23 +318,22 @@ export async function runCronTick(
 
   const oldest = new Date(Date.now() - 23 * 3600_000).toISOString();
   const newest = new Date(Date.now() - 60_000).toISOString();
+  // Claim a batch in one D1 statement so overlapping ticks cannot retry it twice.
+  const snooze = new Date(Date.now() + 300_000).toISOString();
   const dueRows = await env.DB.prepare(
-    `SELECT order_id, revision FROM shop_updates
-     WHERE due < ?1 AND created < ?2 AND created > ?3
-       AND delivery NOT IN ('Sent', 'Skipped') AND attempts < 6
-     ORDER BY due ASC LIMIT 10`,
+    `UPDATE shop_updates SET due = ?4
+     WHERE (order_id, revision) IN (
+       SELECT order_id, revision FROM shop_updates
+       WHERE due < ?1 AND created < ?2 AND created > ?3
+         AND delivery NOT IN ('Sent', 'Skipped') AND attempts < 6
+       ORDER BY due ASC LIMIT 10
+     ) RETURNING order_id, revision`,
   )
-    .bind(nowIso, newest, oldest)
+    .bind(nowIso, newest, oldest, snooze)
     .all<{ order_id: string; revision: number }>();
 
-  const snooze = new Date(Date.now() + 300_000).toISOString();
   const retried = dueRows.results || [];
   for (const item of retried) {
-    await env.DB.prepare(
-      "UPDATE shop_updates SET due = ?3 WHERE order_id = ?1 AND revision = ?2",
-    )
-      .bind(item.order_id, item.revision, snooze)
-      .run();
     await dispatchUpdate(env, String(item.order_id), Number(item.revision));
   }
 

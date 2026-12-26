@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { SilcharMap } from "@/components/storefront/SilcharMap";
-import { ContactEnquiryForm, EnquiryForm } from "@/components/storefront/EnquiryForm";
+import { ContactEnquiryForm } from "@/components/storefront/EnquiryForm";
 import { Icon } from "@/components/ui/Icons";
 
 export const metadata: Metadata = {
@@ -53,7 +53,7 @@ export default function ContactPage() {
         </div>
       </section>
 
-      <Suspense fallback={<EnquiryForm initialCategory="General" source="Contact" />}>
+      <Suspense fallback={<p role="status">Loading enquiry form...</p>}>
         <ContactEnquiryForm />
       </Suspense>
     </>
