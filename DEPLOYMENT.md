@@ -129,3 +129,10 @@ For local NestJS development:
 Set the API Worker secret `RESEND_TEST_RECIPIENT` to the single Resend account inbox. Keep `RESEND_API_KEY` configured. The Worker uses the Resend test sender while this secret is present. Other addresses use Google sign-in and in-app tracking. Skipped notifications are never replayed. Admin email approval requires the authorized Google seller to use the same inbox. Never enable development OTP or Google flags on Cloudflare.
 
 To switch to public email, verify a domain in Resend, configure `EMAIL_FROM` with that verified sender, then remove `RESEND_TEST_RECIPIENT`. Check sign-in and a new order notification with a separate controlled account. Removing the restriction without a verified sender configured leaves email unavailable.
+
+### D1 release checks for phases 1–3
+
+- Before rollout, verify the database target and record a recovery point. Keep exports outside source control. Restore a copy to an isolated database and check row counts, integrity and foreign keys before relying on it.
+- Apply the pending D1 migration `0003_query_indexes.sql` through the API Worker migration process. It adds indexes for order and reporting queries. Check paginated results against a known date range.
+- To enable Turnstile for guest checkout and enquiries, register the storefront hostname and set both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` on the API Worker. Match `APP_ORIGIN` to the storefront. Only the site key is public. Leaving both unset disables verification. A partial setup blocks submissions.
+- Run the local Worker tests and browser suite before rollout. Verify a fresh guest request, quote acceptance, partner assignment, failed delivery, retry and settlement in staging. Verify email and Google separately with controlled accounts.
