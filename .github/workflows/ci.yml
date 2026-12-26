@@ -66,3 +66,70 @@ jobs:
           file: apps/api/Dockerfile
           push: true
           tags: ${{ secrets.DOCKER_USERNAME }}/maharaja-masala-api:latest
+
+  deploy-cloudflare:
+    name: Deploy to Cloudflare
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: lint-build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SITE: https://maharaja-masala-web.nilpc06.workers.dev
+      WRANGLER_SEND_METRICS: "false"
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build:shared
+      - run: npm -w @maharaja/web run cf:build
+
+      - name: Check main still points to this commit
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$latest" == "$GITHUB_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::A newer commit is on main. Skipping this release."
+          fi
+
+      - name: Deploy API, check D1 and deploy storefront
+        if: steps.head.outputs.current == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Add the CLOUDFLARE_ACCOUNT_ID Actions secret}"
+          : "${CLOUDFLARE_API_TOKEN:?Add the CLOUDFLARE_API_TOKEN Actions secret}"
+          npm -w @maharaja/cf-api run deploy -- --keep-vars --message "main-$GITHUB_SHA"
+          curl -fsS --retry 4 --max-time 15 "$SITE/health" | jq -e '.ok == true and .db == true'
+          npm -w @maharaja/web run cf:deploy -- --keep-vars --message "main-$GITHUB_SHA"
+
+      - name: Verify live build and database
+        if: steps.head.outputs.current == 'true'
+        shell: bash
+        run: |
+          expected=$(cat apps/web/.open-next/assets/BUILD_ID)
+          test -n "$expected"
+          for _ in {1..12}; do
+            if [[ "$(curl -fsS --max-time 10 "$SITE/BUILD_ID?release=$GITHUB_SHA")" == "$expected" ]]; then
+              curl -fsS --retry 4 --max-time 15 "$SITE/health" | jq -e '.ok == true and .db == true'
+              echo "Verified $GITHUB_SHA at $SITE" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The live storefront did not return the expected build ID."
+          exit 1

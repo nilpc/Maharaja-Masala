@@ -31,6 +31,17 @@ Maharaja Masala v2 supports **two interchangeable API backends** behind the same
    - When `env.API` is bound (`apps/web/wrangler.jsonc`) and `API_INTERNAL_URL` is blank, `/api/*`, `/health`, and `/sitemap.xml` call `maharaja-masala-api` directly inside Cloudflare's network (zero public round-trip, streaming body, edge-caches clean cookie-free `GET /api/catalog` for `s-maxage=120`).
    - Explicit `API_INTERNAL_URL` takes precedence for Node/NestJS local or Docker deployments, and standalone seed mode works when neither is configured.
 
+## Automatic releases from GitHub
+
+The **CI** workflow deploys production on pushes to **main** after the lint, build, backend, scheduled email, browser and Docker checks pass. Pull requests and manual Docker publishes do not deploy to Cloudflare.
+
+1. Create a Cloudflare API token for the target account with Workers Scripts Edit and Account Settings Read. Limit access to the API and web Workers when available.
+2. In GitHub, open **Settings → Secrets and variables → Actions**. Add repository secrets **CLOUDFLARE_ACCOUNT_ID** and **CLOUDFLARE_API_TOKEN**. Keep application credentials in the API Worker.
+3. Apply any required backward-compatible D1 migrations separately before merging changes that need them. The release job does not change the database schema.
+4. Push or merge into main. Check **Actions → CI → Deploy to Cloudflare**. The workflow builds OpenNext, checks the current branch tip, deploys the API and its schedule, checks D1 health, then deploys the storefront and verifies its build ID and database connection.
+
+If credentials expire, replace the GitHub secret and re-run the failed job on the current main push. A newer main commit supersedes older queued releases. Releases are sequential, so an API update can be live even if storefront deployment fails. Check both Workers under **Workers & Pages → Deployments** using the main commit SHA. For a rollback, restore the last compatible versions there and revert the faulty commit on main.
+
 ## 1. Deploy 100% Cloudflare Free — D1-Only (`apps/cf-api` → `apps/web`)
 
 ### One-Time Cloudflare Custom API Token (No Credit Card Required)
