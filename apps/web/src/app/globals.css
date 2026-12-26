@@ -2399,6 +2399,8 @@ html { scroll-padding-top: 90px; }
 .card .photo{border-radius:6px;background:radial-gradient(ellipse at 50% 84%,#e9d3a94d,transparent 71%)}
 .card h2,.card h3{font-family:var(--font-cg);font-size:clamp(22px,2.15vw,35px);line-height:1.12;margin-top:18px}
 
+.royal-pantry + #products { padding-top: clamp(24px, 3vw, 46px); }
+.royal-pantry + #products .filters { margin-top: 0; }
 .banner { background: #300e0d; }
 .banner.contact-desk::before { background-image: url('/images/contact-desk.webp'); background-position: 73% 54%; }
 .banner.distribution::before { background-image: url('/images/distribution.webp'); background-position: center 54%; }
@@ -2433,7 +2435,7 @@ html { scroll-padding-top: 90px; }
   .banner { --photo-height: clamp(200px, 62vw, 340px); }
   .banner::before { width:100%; height: var(--photo-height); background-position: 82% center; }
   .banner::after {
-    background: linear-gradient(transparent 58%, #300e0d 100%);
+    background: linear-gradient(transparent 52%, #300e0d 94%);
     height: calc(var(--photo-height) + 8px);
   }
   .banner .wrap { width: 88%; padding-block: calc(var(--photo-height) - 12px) 34px; }
@@ -2499,7 +2501,9 @@ html { scroll-padding-top: 90px; }
 .card .fav[aria-pressed=true] svg{animation:pressRoyal .36s}
 @supports(animation-timeline:view()){
 .cats a,.featured .card,.recipes a,.banner:not(.spread) .wrap,.case-art,.benefits>div{animation:riseRoyal linear both;animation-timeline:view();animation-range:entry 0% entry 38%}
-.banner::before{animation:royalDrift linear both;animation-timeline:view()}
+@media (min-width:761px) {
+  .banner::before{animation:royalDrift linear both;animation-timeline:view()}
+}
 @keyframes royalDrift{from{transform:scale(1.06) translateY(-2%)}to{transform:scale(1.06) translateY(2%)}}
 }
 }
