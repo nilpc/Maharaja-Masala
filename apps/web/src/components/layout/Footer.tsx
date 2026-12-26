@@ -10,6 +10,8 @@ export function Footer() {
               src="/images/brand.svg"
               alt="Maharaja Masala"
               className="brand"
+              width={2008}
+              height={736}
               style={{ filter: "brightness(0) invert(1)", marginBottom: 14 }}
             />
             <p style={{ color: "#f2e8d6", maxWidth: 320, margin: 0 }}>

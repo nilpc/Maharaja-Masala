@@ -511,6 +511,7 @@
   .hero-poster,
   .hero::after,
   .banner::before,
+  .banner-photo,
   .banner::after {
     position: absolute;
     inset: 0;
@@ -740,6 +741,15 @@
     font-weight: 600;
   }
 
+  @media (max-width: 1100px) and (max-resolution: 1.5dppx), (max-width: 440px) and (max-resolution: 2dppx) {
+    .circle:not(.c3) {
+      background-image: image-set(url("/media/spices-512.26cbee84ed.avif") type("image/avif"), url("/images/spices-768.webp") type("image/webp"));
+    }
+    .circle.c3 {
+      background-image: image-set(url("/media/besan-category-384.dba25e3c8b.avif") type("image/avif"), url("/images/besan-category.webp") type("image/webp"));
+    }
+  }
+
   .cats a:hover .circle {
     transform: rotate(5deg) scale(1.05);
   }
@@ -938,6 +948,11 @@
     background-image: url("/images/valley.webp");
   }
 
+  .banner.with-photo::before {
+    content: none;
+    background: none;
+  }
+
   .banner.harvest::before {
     background-image: url("/images/harvest.webp");
   }
@@ -969,6 +984,12 @@
     aspect-ratio: 1;
     border-radius: 6px;
     transition: transform 0.4s;
+  }
+
+  @media (max-width: 1400px) and (max-resolution: 1.25dppx), (max-width: 440px) and (max-resolution: 2dppx) {
+    .food {
+      background-image: image-set(url("/media/recipes-1200.528bc1097c.avif") type("image/avif"), url("/images/recipes.webp") type("image/webp"));
+    }
   }
 
   .recipes h3 {
@@ -2421,7 +2442,9 @@ html { scroll-padding-top: 90px; }
   .banner.royal-pantry::before { background-image: url('/images/spices-768.webp'); }
 }
 .banner::before { left: auto; width: 68%; background-position: 78% center; }
+.banner-photo { left: auto; width: 68%; object-position: 78% center; }
 .banner.valley::before { background-position: 25% center; }
+.banner.valley .banner-photo { object-position: 25% center; }
 .banner::after {
   background: linear-gradient(90deg, #300e0d 32%, #300e0dde 40%, #300e0d52 56%, transparent 72%);
 }
@@ -2447,6 +2470,7 @@ html { scroll-padding-top: 90px; }
 .banner .cta { margin-top: 24px; padding-inline: 22px; }
 @media (max-width: 760px) {
   .banner { --photo-height: clamp(200px, 62vw, 340px); }
+  .banner-photo { width: 100%; height: var(--photo-height); object-position: 82% center; }
   .banner::before { width:100%; height: var(--photo-height); background-position: 82% center; }
   .banner::after {
     background: linear-gradient(transparent 52%, #300e0d 94%);
@@ -2514,9 +2538,18 @@ html { scroll-padding-top: 90px; }
 .card .photo img{animation:glowRoyal .38s ease-out}
 .card .fav[aria-pressed=true] svg{animation:pressRoyal .36s}
 @supports(animation-timeline:view()){
-.cats a,.featured .card,.recipes a,.banner:not(.spread) .wrap,.case-art,.benefits>div{animation:riseRoyal linear both;animation-timeline:view();animation-range:entry 0% entry 38%}
+@keyframes riseText { from { transform: translateY(18px); } to { transform: none; } }
+@keyframes revealPhoto { from { opacity: .15; } to { opacity: 1; } }
+.cats a,.featured .card,.recipes a,.banner:not(.spread) .wrap,.case-art,.benefits>div,
+.cats .circle,.featured .photo,.recipes .food {
+  animation: riseRoyal linear both;
+  animation-timeline: view();
+  animation-range: entry 0% entry 38%;
+}
+.cats a,.featured .card,.recipes a { animation-name: riseText; }
+.cats .circle,.featured .photo,.recipes .food { animation-name: revealPhoto; }
 @media (min-width:761px) {
-  .banner::before{animation:royalDrift linear both;animation-timeline:view()}
+  .banner::before,.banner-photo{animation:royalDrift linear both;animation-timeline:view()}
 }
 @keyframes royalDrift{from{transform:scale(1.06) translateY(-2%)}to{transform:scale(1.06) translateY(2%)}}
 }

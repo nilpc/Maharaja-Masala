@@ -44,6 +44,8 @@ export function ProductCard({
             key={active.id}
             src={productImageUrl(active)}
             srcSet={active.image ? undefined : `${productImageUrl(active)} 480w, ${productImageUrl(active, true)} 1080w`}
+            width={480}
+            height={480}
             sizes="auto, (max-width: 760px) 42vw, clamp(215px, 23vw, 335px)"
             alt=""
             loading="lazy"

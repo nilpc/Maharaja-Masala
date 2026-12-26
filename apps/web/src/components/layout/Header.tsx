@@ -190,7 +190,7 @@ export function Header() {
           <button
             type="button"
             data-do="bag"
-            aria-label={`Open quote bag (${cartCount})`}
+            aria-label={`${cartCount} items, open quote bag`}
             onClick={() => setBagOpen(true)}
           >
             <Icon name="bag" />

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { HERO_SLIDES } from "@maharaja/shared";
 import { Icon } from "@/components/ui/Icons";
 
+const SCENE_LABELS = ["Ground", "Whole", "Chillies"];
 const PHONE = "(max-width: 760px)";
 function filmSource() {
   return window.matchMedia(PHONE).matches
@@ -84,14 +85,21 @@ export function HeroFilm() {
     v.addEventListener("pause", onPause);
 
     let visible = false;
+    let ready = document.readyState === "complete";
     const syncPlayback = () => {
       if (!visible || document.hidden) {
         v.pause();
-      } else if (!startPaused && !pausedByUserRef.current) {
+      } else if (ready && !startPaused && !pausedByUserRef.current) {
         applySource(true);
         v.play().catch(() => {});
       }
     };
+    // Let the poster and first screen finish loading before autoplay competes for bandwidth.
+    const onLoad = () => {
+      ready = true;
+      syncPlayback();
+    };
+    if (!ready) window.addEventListener("load", onLoad, { once: true });
     const io = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       syncPlayback();
@@ -113,6 +121,7 @@ export function HeroFilm() {
       v.removeEventListener("play", onPlay);
       v.removeEventListener("pause", onPause);
       document.removeEventListener("visibilitychange", syncPlayback);
+      window.removeEventListener("load", onLoad);
       io.disconnect();
     };
   }, []);
@@ -331,10 +340,10 @@ export function HeroFilm() {
                 key={s[0]}
                 type="button"
                 aria-current={scene === i ? "step" : undefined}
-                aria-label={`${s[0]} ${s[1]}`}
+                aria-label={`0${i + 1} ${SCENE_LABELS[i]} — ${s[0]} ${s[1]}`}
                 onClick={() => jumpScene(i)}
               >
-                <span className="scene-name"><b>0{i+1}</b> {["Ground", "Whole", "Chillies"][i]}</span>
+                <span className="scene-name"><b>0{i+1}</b> {SCENE_LABELS[i]}</span>
                 <i style={{ ["--fill" as string]: fills[i] }} />
               </button>
             ))}

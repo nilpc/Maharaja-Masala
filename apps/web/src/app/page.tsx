@@ -18,6 +18,8 @@ export default function HomePage() {
 
   return (
     <>
+      <link rel="preload" as="image" href="/images/mob-cover.webp?v=4" media="(max-width: 760px)" fetchPriority="high" />
+      <link rel="preload" as="image" href="/images/motion-poster.webp?v=4" media="(width > 760px)" fetchPriority="high" />
       <HeroFilm />
 
       <div className="wrap benefits">
@@ -79,7 +81,11 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="banner valley">
+      <section className="banner valley with-photo">
+        <picture>
+          <source type="image/avif" media="(max-width: 1200px)" srcSet="/media/valley-1200.dc957438a1.avif" />
+          <img className="banner-photo" src="/images/valley.webp" alt="" loading="lazy" decoding="async" />
+        </picture>
         <div className="wrap">
           <SectionHeading
             eyebrow="Our story"
@@ -105,7 +111,8 @@ export default function HomePage() {
             Get a wholesale quote <Icon name="arrow" />
           </Link>
         </div>
-        <div className="case-art">
+        <picture className="case-art">
+          <source type="image/avif" media="(max-width: 512px) and (max-resolution: 1.25dppx)" srcSet="/media/trade-kitchen-512.40a43e2e07.avif" />
           <img
             src="/images/trade-kitchen.webp"
             srcSet="/images/trade-kitchen-768.webp 768w, /images/trade-kitchen.webp 1536w"
@@ -116,7 +123,7 @@ export default function HomePage() {
             width="1536"
             height="1024"
           />
-        </div>
+        </picture>
       </section>
 
       <section className="wrap section center" id="recipes">
@@ -135,7 +142,11 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="banner kitchen">
+      <section className="banner kitchen with-photo">
+        <picture>
+          <source type="image/avif" media="(max-width: 1200px)" srcSet="/media/dal-1200.053c085d92.avif" />
+          <img className="banner-photo" src="/images/dal.webp" alt="" loading="lazy" decoding="async" />
+        </picture>
         <div className="wrap">
           <SectionHeading
             eyebrow="Featured recipe · 35 min"

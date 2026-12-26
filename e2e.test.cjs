@@ -616,6 +616,13 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
       );
     }
 
+    assert.equal(await buyer.eval('document.querySelectorAll("#results img").length'), 0);
+    await buyer.click('button[aria-label="Search spices"]');
+    await buyer.fill("#query", "cumin");
+    await buyer.waitFor('document.querySelector("#results .result")?.textContent.includes("Cumin")');
+    await buyer.click('button[aria-label="Close search"]');
+    await buyer.waitFor('!document.querySelector("dialog[open]")');
+
     const brokenImages = await buyer.eval(`(async () => {
       const imgs = [...document.querySelectorAll("img")];
       for (const img of imgs) {
@@ -907,10 +914,11 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
       const bannerIssues = await page.eval(`(async () => {
         const issues = [];
         for (const banner of document.querySelectorAll(".banner")) {
-          const background = getComputedStyle(banner, "::before").backgroundImage;
-          const photo = new Image();
-          photo.src = background.slice(5, -2);
-          try { await photo.decode(); } catch { issues.push(background); }
+          const img = banner.querySelector(".banner-photo");
+          const photo = img || new Image();
+          if (img) img.loading = "eager";
+          else photo.src = getComputedStyle(banner, "::before").backgroundImage.slice(5, -2);
+          try { await photo.decode(); } catch { issues.push(photo.currentSrc || photo.src); }
           for (const link of banner.querySelectorAll("a")) {
             if (link.hash && !document.getElementById(link.hash.slice(1))) issues.push(link.hash);
             if (!link.hash && !(await fetch(link.href)).ok) issues.push(link.href);

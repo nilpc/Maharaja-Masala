@@ -23,13 +23,13 @@ export function SearchModal() {
   }, [searchOpen]);
 
   const term = query.trim().toLowerCase();
-  const results = products.filter((p) =>
+  const results = !searchOpen ? [] : products.filter((p) =>
     [p.name, p.category, p.size, p.description]
       .join(" ")
       .toLowerCase()
       .includes(term),
   );
-  const suggestions = [...new Set([...searches, ...products.map((p) => p.name)])];
+  const suggestions = !searchOpen ? [] : [...new Set([...searches, ...products.map((p) => p.name)])];
 
   return (
     <dialog
@@ -81,7 +81,7 @@ export function SearchModal() {
                 setSearchOpen(false);
               }}
             >
-              <img src={productImageUrl(p)} alt="" />
+              <img src={productImageUrl(p)} alt="" loading="lazy" decoding="async" />
               <span>
                 {p.name} · {p.size} →
               </span>
