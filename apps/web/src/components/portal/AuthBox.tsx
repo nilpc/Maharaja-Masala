@@ -108,29 +108,34 @@ export function AuthBox({ onSuccess }: { onSuccess?: () => void }) {
     }
   };
 
+  const [showTestLogin, setShowTestLogin] = useState(false);
+  const testing = !!session?.emailTestMode;
   const googleOnly = session?.emailLogin === false && Boolean(session?.clientId);
 
   return (
     <div className="ops-box" style={{ maxWidth: 480 }}>
       <h2>Sign in</h2>
-      {googleOnly ? (
+      {googleOnly || testing ? (
         <>
           <p>
             Continue with Google to track quotes, manage wholesale requests, or
             open seller &amp; delivery partner consoles.
           </p>
           <div ref={googleBtnRef} style={{ marginTop: 14 }} />
-          <p style={{ marginTop: 14, marginBottom: 0, fontSize: 13, color: "var(--muted)" }}>
-            Email verification codes activate automatically once outbound email
-            is configured.
-          </p>
+          {testing && !googleOnly && (
+            <button type="button" className="ghost" style={{ marginTop: 16 }}
+              aria-expanded={showTestLogin} onClick={() => setShowTestLogin(!showTestLogin)}>
+              {showTestLogin ? "Hide test sign-in" : "Test account sign-in"}
+            </button>
+          )}
         </>
-      ) : (
+      ) : null}
+      {!googleOnly && (!testing || showTestLogin) && (
         <>
-          <p>
+          {testing ? <p>Email codes are available only to the designated test account.</p> : <p>
             Verify your email with a one-time code or continue with Google to
             track quotes and place requests.
-          </p>
+          </p>}
 
           {step === "start" ? (
             <form id="start" onSubmit={sendCode}>
@@ -188,7 +193,7 @@ export function AuthBox({ onSuccess }: { onSuccess?: () => void }) {
             </form>
           )}
 
-          {session?.clientId && (
+          {!testing && session?.clientId && (
             <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid var(--edge)" }}>
               <p style={{ marginTop: 0, fontSize: 14, color: "var(--muted)" }}>
                 Or continue with Google (required for seller &amp; delivery partner consoles):

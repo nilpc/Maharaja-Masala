@@ -549,6 +549,9 @@ export function AccountClient() {
       {tab === "notifications" && (
         <div>
           <div className="ops-box">
+            {session?.emailUpdatesAvailable === false ? (
+              <p>Track updates here. Email notifications are currently unavailable for this account.</p>
+            ) : (
             <label className="row" style={{ gap: 12, justifyContent: "flex-start" }}>
               <input
                 type="checkbox"
@@ -558,6 +561,7 @@ export function AccountClient() {
               />
               <span>Receive optional order status email updates</span>
             </label>
+            )}
           </div>
           {notices.map((n, i) => (
             <div key={i} className="ops-row">

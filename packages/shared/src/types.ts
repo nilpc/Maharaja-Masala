@@ -48,6 +48,8 @@ export interface PublicUser {
 export interface SessionResponse {
   enabled: boolean;
   emailLogin: boolean;
+  emailTestMode?: boolean;
+  emailUpdatesAvailable?: boolean;
   clientId: string;
   nonce: string;
   user: PublicUser | null;

@@ -5,6 +5,7 @@ export interface Env {
   CRON_SECRET?: string;
   APP_ORIGIN?: string;
   RESEND_API_KEY?: string;
+  RESEND_TEST_RECIPIENT?: string;
   EMAIL_FROM?: string;
   GOOGLE_CLIENT_ID?: string;
   SELLER_GOOGLE_SUB?: string;

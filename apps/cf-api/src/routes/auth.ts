@@ -19,7 +19,7 @@ import {
   json,
   readJsonBody,
 } from "../http";
-import { isEmailConfigured, sendCode } from "../mail";
+import { isEmailConfigured, permitsEmail, sendCode } from "../mail";
 import type { Env, ReqCtx, ShopUserRow } from "../types";
 
 export function isSeller(env: Env, u: ShopUserRow | null | undefined): boolean {
@@ -237,12 +237,15 @@ export async function handleAuthRoute(ctx: ReqCtx): Promise<Response | null> {
     if (env.GOOGLE_CLIENT_ID || (env.ALLOW_DEV_GOOGLE === "true" && isLocalRequest(ctx))) {
       setCookies.push(buildCookie(req, "googleNonce", nonce, 3600));
     }
+    const user = await publicUser(env, await who(ctx));
     const body: SessionResponse = {
       enabled: true,
       emailLogin: isEmailConfigured(env),
+      emailTestMode: env.RESEND_TEST_RECIPIENT !== undefined,
       clientId: env.GOOGLE_CLIENT_ID || "",
       nonce,
-      user: await publicUser(env, await who(ctx)),
+      user,
+      emailUpdatesAvailable: !!user && isEmailConfigured(env) && permitsEmail(env, user.email),
     };
     return json(body, { setCookies });
   }
@@ -281,6 +284,7 @@ export async function handleAuthRoute(ctx: ReqCtx): Promise<Response | null> {
     check(isEmailConfigured(env), "Email sign-in is not configured.", 503);
     const body = await readJsonBody(req);
     const email = emailOf(body.email);
+    check(permitsEmail(env, email), "Email codes are limited to the test account. Continue with Google.", 403);
     const code = randomOtp6();
     const isLocal = isLocalRequest(ctx);
     const digest = await codeHash(
@@ -329,6 +333,7 @@ export async function handleAuthRoute(ctx: ReqCtx): Promise<Response | null> {
     check(isEmailConfigured(env), "Email sign-in is not configured.", 503);
     const body = await readJsonBody(req);
     const email = emailOf(body.email);
+    check(permitsEmail(env, email), "Email codes are limited to the test account. Continue with Google.", 403);
     const code = String(body.code ?? "");
     check(/^\d{6}$/.test(code), "Enter all six digits.");
     const tenMinAgo = new Date(Date.now() - 600_000).toISOString();

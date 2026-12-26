@@ -11,9 +11,22 @@ const formatRupees = (val: number): string =>
 
 export const devOtpStore = new Map<string, string>();
 
+function sender(env: Env) {
+  if (env.RESEND_TEST_RECIPIENT !== undefined) {
+    return env.RESEND_TEST_RECIPIENT.trim() ? "Maharaja Masala <onboarding@resend.dev>" : undefined;
+  }
+  // A sandbox sender must always have an explicit recipient restriction.
+  return /@resend\.dev\b/i.test(env.EMAIL_FROM || "") ? undefined : env.EMAIL_FROM;
+}
+
+export function permitsEmail(env: Env, email: string): boolean {
+  const allowed = env.RESEND_TEST_RECIPIENT;
+  return allowed === undefined || (!!allowed.trim() && allowed.trim().toLowerCase() === email.trim().toLowerCase());
+}
+
 export function isEmailConfigured(env: Env): boolean {
   return Boolean(
-    (env.RESEND_API_KEY && env.EMAIL_FROM) || env.ALLOW_DEV_OTP === "true",
+    (env.RESEND_API_KEY && sender(env)) || env.ALLOW_DEV_OTP === "true",
   );
 }
 
@@ -76,11 +89,12 @@ export async function sendCode(
   code: string,
   purpose?: string,
 ): Promise<void> {
+  if (!permitsEmail(env, email)) throw new Error("Email restricted");
   if (env.ALLOW_DEV_OTP === "true" && !env.RESEND_API_KEY) {
     devOtpStore.set(purpose ? `${email}:${purpose}` : email, code);
     return;
   }
-  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
+  if (!env.RESEND_API_KEY || !sender(env)) {
     throw new Error("Outbound email is not configured");
   }
   const minutes = purpose ? 5 : 10;
@@ -91,7 +105,7 @@ export async function sendCode(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: env.EMAIL_FROM,
+      from: sender(env),
       to: [email],
       subject: purpose || "Maharaja Masala sign-in code",
       text: `Verification code: ${code}. Expires in ${minutes} minutes. Keep this code private.`,
@@ -109,10 +123,11 @@ async function sendUpdateEmail(
   message: { subject: string; text: string },
   idempotencyKey: string,
 ): Promise<void> {
+  if (!permitsEmail(env, to)) throw new Error("Email restricted");
   if (env.ALLOW_DEV_OTP === "true" && !env.RESEND_API_KEY) {
     return;
   }
-  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
+  if (!env.RESEND_API_KEY || !sender(env)) {
     throw new Error("Outbound email is not configured");
   }
   const res = await fetch("https://api.resend.com/emails", {
@@ -123,7 +138,7 @@ async function sendUpdateEmail(
       "Idempotency-Key": idempotencyKey,
     },
     body: JSON.stringify({
-      from: env.EMAIL_FROM,
+      from: sender(env),
       to: [to],
       subject: message.subject,
       text: message.text,
@@ -227,6 +242,7 @@ export async function dispatchUpdate(
 
     if (
       !isPhoneAcct &&
+      permitsEmail(env, String(row.email)) &&
       !offerExpiredOrReplaced &&
       (!needsHandover || activeChallenge) &&
       optInOk

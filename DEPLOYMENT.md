@@ -112,3 +112,9 @@ For local NestJS development:
 - Terminal 1: `npm run build:shared && npm run build:api && PORT=4000 SERVE_LEGACY_PUBLIC=false node apps/api/dist/main.js`
 - Terminal 2: `API_INTERNAL_URL=http://127.0.0.1:4000 npm run dev:web`
 - Legacy single-server compatibility mode: `npm start`
+
+### Temporary Resend testing on Cloudflare
+
+Set the API Worker secret `RESEND_TEST_RECIPIENT` to the single Resend account inbox. Keep `RESEND_API_KEY` configured. The Worker uses the Resend test sender while this secret is present. Other addresses use Google sign-in and in-app tracking. Skipped notifications are never replayed. Admin email approval requires the authorized Google seller to use the same inbox. Never enable development OTP or Google flags on Cloudflare.
+
+To switch to public email, verify a domain in Resend, configure `EMAIL_FROM` with that verified sender, then remove `RESEND_TEST_RECIPIENT`. Check sign-in and a new order notification with a separate controlled account. Removing the restriction without a verified sender configured leaves email unavailable.

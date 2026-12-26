@@ -12,7 +12,7 @@ import {
   json,
   readJsonBody,
 } from "../http";
-import { dispatchUpdate, isEmailConfigured, sendCode } from "../mail";
+import { dispatchUpdate, isEmailConfigured, permitsEmail, sendCode } from "../mail";
 import type { ReqCtx } from "../types";
 import { required, requireSeller } from "./auth";
 
@@ -270,6 +270,7 @@ export async function handleCodRoute(ctx: ReqCtx): Promise<Response | null> {
   if (m === "POST" && p === "/api/seller/approval") {
     const actor = await requireSeller(ctx);
     await checkRateLimit(env, req, "seller_approval", 15, 600, actor.id);
+    check(permitsEmail(env, actor.email), "Approval email is restricted during testing.", 403);
     check(isEmailConfigured(env), "Email sign-in is not configured.", 503);
     const dto = await readJsonBody(req);
     check(
