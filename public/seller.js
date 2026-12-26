@@ -299,6 +299,7 @@ ${o.mock_shipment || o.manual_workflow ? `<input type="hidden" name="tracking" v
 <label>Private seller note<textarea rows="3" maxlength="1500" name="internal_note">${esc(o.internal_note)}</textarea></label>
 <div role="alert"></div><button type="submit" class="cta">${canQuote ? "Save quote or review" : "Save changes"}</button></form>`
 }</div>`;
+    if (typeof publicLinks === "function") publicLinks(root);
     if (scroll) root.scrollIntoView({ block: "start" });
   }
   async function load() {

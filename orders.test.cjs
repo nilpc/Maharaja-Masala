@@ -809,7 +809,7 @@ test("guest history, verified Google linking, ownership, seller updates and retr
   );
   const cat = await seller("seller/catalog");
   await seller("seller/catalog", { ...cat[0], hidden: true });
-  assert.equal((await back("catalog")).length, 8);
+  assert.equal((await back("catalog")).length, 13);
   await seller("seller/coverage", { pins: "788005" });
   assert.equal((await back("coverage?pin=788005")).covered, true);
   await back("preferences", { saved: ["cumin"], addresses: [order] });
@@ -870,7 +870,7 @@ test("guest history, verified Google linking, ownership, seller updates and retr
   const newItem = (await back("catalog")).find((x) => x.id === created.id);
   assert.ok(newItem.image);
   await seller("seller/catalog", { ...newItem, image: null, archived: true });
-  assert.equal((await back("catalog")).length, 8);
+  assert.equal((await back("catalog")).length, 13);
   const publicUrl = url.replace("/api/", "/");
   assert.equal(
     (await fetch(publicUrl + "become-a-distributor")).url,
@@ -1050,7 +1050,7 @@ test("versioned migrations preserve catalog edits and existing data", async (t) 
       .rows[0].version,
     8,
   );
-  assert.equal((await db.query("SELECT * FROM shop_catalog")).rows.length, 9);
+  assert.equal((await db.query("SELECT * FROM shop_catalog")).rows.length, 14);
 });
 test("production rejects incomplete settings", async () => {
   await assert.rejects(
@@ -1062,8 +1062,8 @@ test("production rejects incomplete settings", async () => {
 test("COD screens distinguish partner handover, exception review and customer receipt", () => {
   const fs = require("node:fs"),
     vm = require("node:vm");
-  const sandbox = vm.createContext({ esc: (x) => String(x ?? "") });
-  for (const file of ["operations", "cod", "seller"])
+  const sandbox = vm.createContext({});
+  for (const file of ["ui", "operations", "cod", "seller"])
     vm.runInContext(fs.readFileSync("public/" + file + ".js", "utf8"), sandbox);
   const w = { from: "2099-01-01", to: "2099-01-02" };
   const o = {
@@ -1157,7 +1157,7 @@ test("DB-less mode serves clean catalog, health status, and safe 404/503 guards"
   const catalogRes = await fetch(base + "api/catalog");
   assert.equal(catalogRes.status, 200);
   const catalog = await catalogRes.json();
-  assert.equal(catalog.length, 9);
+  assert.equal(catalog.length, 14);
   assert.ok(catalog.every((p) => p.image === null));
 
   const seedsRes = await fetch(base + "products/seeds");
@@ -1165,6 +1165,10 @@ test("DB-less mode serves clean catalog, health status, and safe 404/503 guards"
   const seedsHtml = await seedsRes.text();
   assert.match(seedsHtml, /\/images\/seeds1080\.webp/);
   assert.doesNotMatch(seedsHtml, /hd\.webp/);
+
+  for (const route of ["products/besan-flours", "products/methi", "products/teja-100g"]) {
+    assert.equal((await fetch(base + route)).status, 200, route);
+  }
 
   assert.equal((await fetch(base + "api/coverage?pin=788005")).status, 503);
   assert.equal((await fetch(base + "api/image/cumin")).status, 404);
@@ -1536,5 +1540,334 @@ test("hidden photo authorization, WebP header validation, Excel formula neutrali
   assert.notEqual(backslashStatus.status, 308);
   assert.ok(!String(backslashStatus.location || "").includes("evil.com"));
 });
+
+test("compression, range pass-through, immutable versioned caching, preloads, and demo adapter compatibility", async (t) => {
+  const http = require("node:http");
+  const zlib = require("node:zlib");
+  const fs = require("node:fs");
+  const app = await build({ db: null, env: { APP_ORIGIN: "http://localhost:3000" } });
+  await app.init();
+  assert.equal(typeof app.getHttpAdapter().getInstance(), "function");
+  await app.listen(0, "127.0.0.1");
+  t.after(() => app.close());
+  const baseUrl = await app.getUrl();
+  const u = new URL(baseUrl);
+
+  const rawGet = (reqPath, headers = {}) =>
+    new Promise((resolve, reject) => {
+      const req = http.get(
+        { hostname: u.hostname, port: u.port, path: reqPath, headers },
+        (res) => {
+          const chunks = [];
+          res.on("data", (c) => chunks.push(c));
+          res.on("end", () =>
+            resolve({
+              status: res.statusCode,
+              headers: res.headers,
+              body: Buffer.concat(chunks),
+            }),
+          );
+        },
+      );
+      req.on("error", reject);
+    });
+
+  // 1. Brotli & Gzip compression on HTML, JS, and JSON API
+  const htmlBr = await rawGet("/", { "Accept-Encoding": "br, gzip" });
+  assert.equal(htmlBr.status, 200);
+  assert.equal(htmlBr.headers["content-encoding"], "br");
+  assert.match(String(htmlBr.headers.vary || ""), /accept-encoding/i);
+  const html = zlib.brotliDecompressSync(htmlBr.body).toString("utf8");
+  const vMatch = html.match(/<meta name="mm-v" content="([a-f0-9]{8})">/);
+  assert.ok(vMatch, "Expected mm-v meta tag in HTML");
+  const v = vMatch[1];
+  assert.match(html, new RegExp(`app\\.js\\?v=${v}`));
+  assert.match(html, new RegExp(`motion-poster\\.webp\\?v=${v}`));
+  assert.match(html, /rel="preload" href="\/api\/catalog" as="fetch"/);
+  assert.doesNotMatch(
+    html,
+    /<script(?![^>]*application\/ld\+json)(?![^>]*\bsrc=)[^>]*>/,
+    "HTML should contain no inline executable scripts",
+  );
+
+  const jsGz = await rawGet(`/app.js?v=${v}`, { "Accept-Encoding": "gzip" });
+  assert.equal(jsGz.status, 200);
+  assert.equal(jsGz.headers["content-encoding"], "gzip");
+  assert.match(String(jsGz.headers.vary || ""), /accept-encoding/i);
+  assert.equal(
+    jsGz.headers["cache-control"],
+    "public, max-age=31536000, immutable",
+  );
+  assert.equal(
+    zlib.gunzipSync(jsGz.body).toString("utf8"),
+    fs.readFileSync("public/app.js", "utf8"),
+  );
+
+  const jsUnversioned = await rawGet("/app.js", { "Accept-Encoding": "identity" });
+  assert.equal(jsUnversioned.status, 200);
+  assert.equal(
+    jsUnversioned.headers["cache-control"],
+    "public, max-age=0, must-revalidate",
+  );
+
+  const apiBr = await rawGet("/api/catalog", { "Accept-Encoding": "br" });
+  assert.equal(apiBr.status, 200);
+  assert.equal(apiBr.headers["content-encoding"], "br");
+  assert.match(String(apiBr.headers.vary || ""), /accept-encoding/i);
+  const catalog = JSON.parse(zlib.brotliDecompressSync(apiBr.body).toString("utf8"));
+  assert.equal(catalog.length, 14);
+
+  // 2. Multi-chunk static SVG (>64 KB) streams cleanly without drain deadlock
+  const svgRes = await rawGet("/images/brand.svg", {
+    "Accept-Encoding": "br, gzip",
+  });
+  assert.equal(svgRes.status, 200);
+  assert.equal(svgRes.headers["content-encoding"], "br");
+  assert.ok(
+    zlib
+      .brotliDecompressSync(svgRes.body)
+      .equals(fs.readFileSync("public/images/brand.svg")),
+  );
+
+  // 3. Binary Range requests bypass compression
+  const rangeRes = await rawGet("/images/spices-film.mp4", {
+    "Accept-Encoding": "br, gzip",
+    Range: "bytes=0-63",
+  });
+  assert.equal(rangeRes.status, 206);
+  assert.equal(rangeRes.headers["content-encoding"], undefined);
+  assert.equal(rangeRes.body.length, 64);
+});
+
+test("NestJS Swagger OpenAPI, DTO ValidationPipe, SellerGuard, and CronGuard enforce contracts", async (t) => {
+  const { PGlite } = require("@electric-sql/pglite");
+  const db = new PGlite();
+  const cronSecret = "test-cron-secret-value-12345";
+  const origin = "http://localhost:3000";
+  const app = await build({
+    db,
+    env: {
+      APP_ORIGIN: origin,
+      AUTH_SECRET: "x".repeat(32),
+      GOOGLE_CLIENT_ID: "client",
+      SELLER_GOOGLE_SUB: "seller",
+      RESEND_API_KEY: "test",
+      EMAIL_FROM: "shop@example.com",
+      CRON_SECRET: cronSecret,
+      SERVE_LEGACY_PUBLIC: "false",
+    },
+    deliver: async () => {},
+    notify: async () => {},
+  });
+  await app.listen(0, "127.0.0.1");
+  t.after(async () => {
+    await app.close();
+    await db.close();
+  });
+  const baseUrl = await app.getUrl();
+
+  // 1. Swagger OpenAPI document is live and exposes key NestJS endpoints
+  const docsRes = await fetch(baseUrl + "/api/docs-json");
+  assert.equal(docsRes.status, 200);
+  const spec = await docsRes.json();
+  assert.equal(spec.info.title, "Maharaja Masala API");
+  for (const route of [
+    "/api/catalog",
+    "/api/orders",
+    "/api/seller/reports",
+    "/api/internal/cron",
+    "/health",
+  ]) {
+    assert.ok(spec.paths[route], "Missing OpenAPI path: " + route);
+  }
+
+  // 2. DTO ValidationPipe rejects malformed payloads with 400
+  const badEmail = await fetch(baseUrl + "/api/email/start", {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "not-an-email" }),
+  });
+  assert.equal(badEmail.status, 400);
+
+  // 3. @UseGuards(SellerGuard) rejects unauthenticated seller requests with 401
+  const noSeller = await fetch(baseUrl + "/api/seller/overview");
+  assert.equal(noSeller.status, 401);
+
+  // 4. POST /api/internal/cron skips Origin CSRF but enforces X-Cron-Secret
+  const cronDenied = await fetch(baseUrl + "/api/internal/cron", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  assert.equal(cronDenied.status, 401);
+
+  const cronAllowed = await fetch(baseUrl + "/api/internal/cron", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Cron-Secret": cronSecret,
+    },
+    body: "{}",
+  });
+  assert.equal(cronAllowed.status, 200);
+  const cronBody = await cronAllowed.json();
+  assert.equal(typeof cronBody.reminded, "number");
+  assert.equal(typeof cronBody.retried, "number");
+
+  // 5. Pure API mode serves /health, /robots.txt, and /sitemap.xml directly from HealthController
+  const h = await fetch(baseUrl + "/health");
+  assert.equal(h.status, 200);
+  assert.equal((await h.json()).database, "ok");
+  const robots = await fetch(baseUrl + "/robots.txt");
+  assert.equal(robots.status, 200);
+  assert.match(await robots.text(), /Sitemap:/);
+  const sitemap = await fetch(baseUrl + "/sitemap.xml");
+  assert.equal(sitemap.status, 200);
+  assert.match(await sitemap.text(), /\/products\/besan/);
+});
+
+test("guest phone order auto-creates saved account and supports hybrid seller call actions", async (t) => {
+  const { PGlite } = require("@electric-sql/pglite");
+  const db = new PGlite();
+  const origin = "http://localhost:3000";
+  let claims = null;
+  let mailSent = 0;
+  const app = await build({
+    db,
+    env: {
+      APP_ORIGIN: origin,
+      AUTH_SECRET: "y".repeat(32),
+      GOOGLE_CLIENT_ID: "client",
+      SELLER_GOOGLE_SUB: "seller-call",
+      RESEND_API_KEY: "test",
+      EMAIL_FROM: "shop@example.com",
+      SERVE_LEGACY_PUBLIC: "false",
+    },
+    google: {
+      verifyIdToken: async () => ({ getPayload: () => claims }),
+    },
+    deliver: async () => {
+      mailSent += 1;
+    },
+    notify: async () => {
+      mailSent += 1;
+    },
+  });
+  await app.listen(0, "127.0.0.1");
+  t.after(async () => {
+    await app.close();
+    await db.close();
+  });
+  const baseUrl = (await app.getUrl()) + "/api/";
+  const makeClient = () => {
+    const jar = {};
+    return async (path, body, expected = 200) => {
+      const r = await fetch(baseUrl + path, {
+        method: body ? "POST" : "GET",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          cookie: Object.entries(jar)
+            .map(([k, v]) => `${k}=${v}`)
+            .join("; "),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      for (const c of r.headers.getSetCookie()) {
+        const [k, v] = c.split(";")[0].split("=");
+        jar[k] = v;
+      }
+      const data = await r.json();
+      assert.equal(r.status, expected, `${path}: ${JSON.stringify(data)}`);
+      return data;
+    };
+  };
+
+  const guest = makeClient();
+  const payload = {
+    requestId: randomUUID(),
+    name: "Neha Das",
+    phone: "9876543211",
+    street: "10 Tarapur",
+    city: "Silchar",
+    pin: "788003",
+    items: [{ id: "seeds", qty: 1 }],
+  };
+  await guest("orders/guest", { ...payload, phone: "1234" }, 400);
+  const created = await guest("orders/guest", payload, 201);
+  assert.equal(created.created, true);
+  assert.equal(created.guestAccount, true);
+
+  // Returning guest has saved profile and order history via cookie
+  const sess = await guest("session");
+  assert.equal(sess.user.profile.phone, "9876543211");
+  assert.match(sess.user.email, /@guest\.maharajamasala\.local$/);
+  const hist = await guest("orders");
+  assert.equal(hist.length, 1);
+  assert.equal(hist[0].id, created.id);
+  // No email should be attempted to synthetic .local domain
+  assert.equal(mailSent, 0);
+
+  // Seller signs in and declines unserviceable small order
+  const seller = makeClient();
+  claims = {
+    email: "owner@gmail.com",
+    email_verified: true,
+    sub: "seller-call",
+    nonce: (await seller("session")).nonce,
+  };
+  await seller("google", { credential: "valid" });
+  const dec = await seller("seller/call-action", {
+    id: created.id,
+    revision: 0,
+    action: "declineUnserviceable",
+    note: "Small order not serviceable in this area",
+  });
+  assert.equal(dec.status, "Cancelled");
+
+  // Second guest order: confirmByCall -> dispatchByCall -> deliverByCall
+  const guest2 = makeClient();
+  const ord2 = await guest2(
+    "orders/guest",
+    {
+      requestId: randomUUID(),
+      name: "Bikash Roy",
+      phone: "9876543222",
+      street: "22 Ambicapatty",
+      city: "Silchar",
+      pin: "788004",
+      items: [{ id: "turmeric", qty: 10 }],
+    },
+    201,
+  );
+  const confirmed = await seller("seller/call-action", {
+    id: ord2.id,
+    revision: 0,
+    action: "confirmByCall",
+    price: 850,
+    note: "Confirmed total over phone",
+  });
+  assert.equal(confirmed.status, "Confirmed");
+  assert.equal(confirmed.price, 850);
+
+  const dispatched = await seller("seller/call-action", {
+    id: ord2.id,
+    revision: confirmed.revision,
+    action: "dispatchByCall",
+    tracking: "Van #1",
+    note: "Sent via local van",
+  });
+  assert.equal(dispatched.status, "Dispatched");
+
+  const delivered = await seller("seller/call-action", {
+    id: ord2.id,
+    revision: dispatched.revision,
+    action: "deliverByCall",
+    note: "Cash received",
+  });
+  assert.equal(delivered.status, "Delivered");
+  assert.equal(mailSent, 0);
+});
+
 
 

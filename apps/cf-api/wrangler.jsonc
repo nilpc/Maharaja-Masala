@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "maharaja-masala-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "maharaja-masala",
+      "database_id": "e70ca69a-b083-4c74-a02d-97b33f06002b",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Optional R2 Object Storage (enable later in Dashboard if you want off-DB uploads & HTTP 206 MP4 seeking):
+  // "r2_buckets": [
+  //   {
+  //     "binding": "MEDIA_BUCKET",
+  //     "bucket_name": "maharaja-masala-media"
+  //   }
+  // ],
+  "vars": {
+    "APP_ORIGIN": "https://maharaja-masala-web.nilpc06.workers.dev"
+  }
+}

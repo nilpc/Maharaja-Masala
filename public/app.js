@@ -2,37 +2,45 @@ const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],ma
 const paths={search:'M17 17l5 5 M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0',heart:'M12 21 3 12C-3 4 7 0 12 7 17 0 27 4 21 12Z',user:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0',bag:'M4 7h16l1 14H3L4 7 M8 9V6a4 4 0 1 1 8 0v3',menu:'M2 5h20M2 12h20M2 19h20',box:'M12 2 2 7v10l10 5 10-5V7L12 2 M2 7l10 5 10-5 M12 12v10 M7 4.5l10 5',leaf:'M4 20 16 8M6 18C-2 4 16 7 21 2c0 13-2 20-15 16',pin:'M12 22S4 15 4 10a8 8 0 1 1 16 0c0 5-8 12-8 12M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',doc:'M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4',arrow:'M3 12h18m-7-7 7 7-7 7'}
 const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`
 all('.actions>*').forEach((a,i)=>a.innerHTML=icon(['search','heart','user','bag','menu'][i])+(i===3?'<b id="count">0</b>':''))
-const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const read=()=>JSON.parse(localStorage.mmStore2||'{}')
 let state={cookbook:[],recent:[],cart:{},saved:[],...read()},products=[],draft={},timer,observer,route,cat='All spices'
+const PRIVATE_ROUTES=new Set(['cart','account','admin','deliveries','delivery-team']),ENQUIRY_ROUTES=new Set(['contact','bulk'])
+let accounts=null,workspacePromise=null,enquiryInstalled=false,renderSeq=0
+function cleanCart(){for(const id in state.cart)if(!product(id))delete state.cart[id];persist()}
+async function ensureEnquiry(){await ensureBundle('enquiry');if(!enquiryInstalled){installEnquiryForm(apiFetch);enquiryInstalled=true}}
+function ensureWorkspace(prefetchedSession){if(!workspacePromise)workspacePromise=(async()=>{await ensureBundle('workspace');accounts=installAccounts();await accounts.init(prefetchedSession);return accounts})().catch(err=>{workspacePromise=null;throw err});return workspacePromise}
 function persist(){let raw=JSON.stringify(state);if(localStorage.mmStore2!==raw)localStorage.mmStore2=raw;badge()}
-function badge(){let n=Object.values(state.cart).reduce((a,b)=>a+b,0);$('#count').textContent=n;let bar=$('#bagSummary');if(!bar){bar=document.createElement('button');bar.id='bagSummary';bar.className='cta';bar.dataset.do='bag';document.body.append(bar)}bar.hidden=!n||!['products','home','category-0','category-1','category-2'].includes(route);bar.textContent=n+' pack'+(n===1?'':'s')+' · Review quote →';$('.actions a').classList.toggle('liked',!!state.saved.length)}
-const cats=['Ground Spices','Whole Spices','Dry Chilli'],names=['Ground spices','Whole spices','Dry chillies']
+function badge(){let n=Object.values(state.cart).reduce((a,b)=>a+b,0);$('#count').textContent=n;let bar=$('#bagSummary');if(!bar){bar=document.createElement('button');bar.id='bagSummary';bar.className='cta';bar.dataset.do='bag';document.body.append(bar)}bar.hidden=!n||!['products','home','category-0','category-1','category-2','category-3'].includes(route);bar.textContent=n+' pack'+(n===1?'':'s')+' · Review quote →';$('.actions a').classList.toggle('liked',!!state.saved.length)}
+const cats=['Ground Spices','Whole Spices','Dry Chilli','Besan & Flours'],names=['Ground spices','Whole spices','Dry chillies','Besan & flours']
 const product=id=>products.find(p=>p.id===id)
-const img=(p,big=false)=>p.image?`<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy" decoding="async">`:`<img alt="${big?esc(p.name):''}" ${big?'':'loading="lazy"'} src="images/${esc(p.id)}${big?1080:480}.webp" ${big?'':'srcset="images/'+esc(p.id)+'480.webp 480w, images/'+esc(p.id)+'1080.webp 1080w" sizes="(max-width:650px) 44vw, 330px"'}>`
+const groupKey=p=>p.group||p.id
+const variantsOf=p=>{const g=groupKey(p),v=products.filter(x=>groupKey(x)===g);return v.length?v:[p]}
+const groupedProducts=items=>{const seen=new Set();return items.filter(p=>{const g=groupKey(p);if(seen.has(g))return false;seen.add(g);return true})}
+let chosen={}
+const img=(p,big=false)=>p.image?`<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy" decoding="async">`:`<img alt="${big?esc(p.name):''}" ${big?'':'loading="lazy"'} src="${esc(assetUrl('images/'+p.id+(big?1080:480)+'.webp'))}" ${big?'':'srcset="'+esc(assetUrl('images/'+p.id+480+'.webp'))+' 480w, '+esc(assetUrl('images/'+p.id+1080+'.webp'))+' 1080w" sizes="(max-width:650px) 44vw, 330px"'}>`
 const categories=()=>cats.map((v,i)=>`<a href="#category-${i}"><span class="circle c${i}"></span>${names[i]}</a>`).join('')
-const slides=[['A touch of','gold.','Ground turmeric, chilli and cumin for everyday cooking.'],['A fragrant','tadka.','Cumin seeds, whole spices and a pinch of Guntur chilli.'],['Turn up','the heat.','Explore Teja Yellow, Teja Green and Regular whole dry chillies.']]
+const slides=[['A touch of','gold.','Ground turmeric, chilli and cumin in 100 g, ₹10 and ₹20 packs.'],['A fragrant','tadka.','Cumin, fenugreek, fennel, mustard seeds and Maharaja Besan.'],['Turn up','the heat.','Whole Dry Chilli Teja in 100 g and 10 kg packs, plus 5 kg Guntur chilli.']]
 const slide=i=>`<h1>${slides[i][0]}<br><em>${slides[i][1]}</em></h1><p>${slides[i][2]}</p>`
 const cta=(to,label)=>`<a class="cta" href="#${to}">${label} ${icon('arrow')}</a>`
-const heading=(tag,title,level=2)=>`<small>${tag}</small><h${level}>${title}</h${level}>`
-const hero=()=>`<section class="hero"><video muted playsinline loop preload="none" poster="images/motion-poster.webp" aria-label="Maharaja ground spices, whole spices and dry chillies"></video>
+const heading=sectionHeading
+const hero=()=>`<section class="hero"><video muted playsinline loop preload="none" poster="${esc(assetUrl('images/motion-poster.webp'))}" aria-label="Maharaja ground spices, whole spices and dry chillies"></video>
 <div class="wrap"><div class="heroText"><small>Maharaja Masala</small><div id="copy">${slide(0)}</div><div class="pair">${cta('products','Shop spices')}<a href="#bulk" class="line">Bulk orders</a></div></div>
 <div class="controls"><div class="progress">${slides.map((s,i)=>`<button data-do="scene" data-id="${i}" aria-label="${s[0]} ${s[1]}"><i></i></button>`).join('')}</div><button data-do="play" aria-label="Play film">▶</button></div></div></section>
-<div class="wrap benefits">${[['leaf','Whole & ground',products.length+' spices to explore'],['pin','Packed in Assam','Silchar, Cachar'],['box','Packs up to 10 kg','For home and trade'],['doc','One mixed quote','Choose any combination']].map(([k,t,p])=>`<div>${icon(k)}<div><b>${t}</b><span>${p}</span></div></div>`).join('')}</div>`
+<div class="wrap benefits">${[['leaf','Whole & ground',groupedProducts(products).length+' products ('+products.length+' packs)'],['pin','Packed in Assam','Silchar, Cachar'],['box','Packs from ₹10 to 10 kg','For home and trade'],['doc','One mixed quote','Choose any combination']].map(([k,t,p])=>`<div>${icon(k)}<div><b>${t}</b><span>${p}</span></div></div>`).join('')}</div>`
 let switchFilm
 const phoneFilm=matchMedia('(max-width:760px)')
 phoneFilm.addEventListener('change',()=>switchFilm?.())
 function startFilm(){
  const v=$('video'),btn=$('[data-do=play]'),dots=all('.progress i')
  let paused=calm.matches||navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType||''),last=0
- v.muted=true;if(innerWidth<761)v.poster='images/mob-cover.webp'
- const load=()=>{if(!v.src)v.src=innerWidth<761?'images/spices-mobile.mp4':'images/spices-film.mp4'}
+ v.muted=true;if(innerWidth<761)v.poster=assetUrl('images/mob-cover.webp')
+ const load=()=>{if(!v.src)v.src=assetUrl(innerWidth<761?'images/spices-mobile.mp4':'images/spices-film.mp4')}
  switchFilm=()=>{
  if(!v.isConnected)return
- v.poster=phoneFilm.matches?'images/mob-cover.webp':'images/motion-poster.webp'
+ v.poster=assetUrl(phoneFilm.matches?'images/mob-cover.webp':'images/motion-poster.webp')
  if(!v.src)return
  const prev=v.currentTime,playing=!v.paused
- v.src=phoneFilm.matches?'images/spices-mobile.mp4':'images/spices-film.mp4'
+ v.src=assetUrl(phoneFilm.matches?'images/spices-mobile.mp4':'images/spices-film.mp4')
  v.currentTime=prev
  if(playing&&!paused)v.play().catch(()=>{})
  }
@@ -52,50 +60,60 @@ function startFilm(){
 const fav=p=>`<button class="fav" data-do="fav" data-id="${esc(p.id)}" aria-label="Save ${esc(p.name)}" aria-pressed="${state.saved.includes(p.id)}">${icon('heart')}</button>`
 const step=(p,q,mode='qty')=>`<div class="step"><button data-do="${mode}" data-id="${esc(p.id)}" data-val="-1" aria-label="Decrease ${esc(p.name)}">−</button><b>${q}</b><button data-do="${mode}" data-id="${esc(p.id)}" data-val="1" aria-label="Increase ${esc(p.name)}">+</button></div>`
 const buy=p=>`<div class="buy">${step(p,draft[p.id]||1)}<button class="add" data-do="add" data-id="${esc(p.id)}">Add to quote</button></div>`
-const card=(p,tag='h3')=>`<article class="card">${fav(p)}<a href="#item-${esc(p.id)}"><div class="photo">${img(p)}</div><${tag}>${esc(p.name)}</${tag}><div class="desc">${esc(p.category)} · ${esc(p.size)}</div></a>${buy(p)}</article>`
+const card=(p,tag='h3')=>{const g=groupKey(p),opts=variantsOf(p),a=opts.find(x=>x.id===chosen[g])||p;const packs=opts.length>1?`<div class="packs" role="group" aria-label="Pack sizes for ${esc(a.name)}">${opts.map(v=>`<button type="button" data-do="pack" data-group="${esc(g)}" data-id="${esc(v.id)}" data-tag="${tag}" aria-pressed="${v.id===a.id}">${esc(v.size)}</button>`).join('')}</div>`:'';return `<article class="card">${fav(a)}<a href="#item-${esc(a.id)}"><div class="photo">${img(a)}</div><${tag}>${esc(a.name)}</${tag}><div class="desc">${esc(a.category)} · ${esc(a.size)}</div></a>${packs}${buy(a)}</article>`}
 const grid=(list,tag='h3')=>`<div class="grid">${list.filter(Boolean).map(p=>card(p,tag)).join('')||'<p>No spices here yet.</p>'}</div>`
-const list=(tag='h3')=>`<div class="filters">${['All spices',...cats].map(c=>`<button data-do="filter" aria-pressed="${cat===c}">${c}</button>`).join('')}</div>${pagedItems(products.filter(p=>cat==='All spices'||p.category===cat),l=>grid(l,tag),9,route==='home'?'/products':location.href)}`
+const list=(tag='h3')=>`<div class="filters">${['All spices',...cats].map(c=>`<button data-do="filter" aria-pressed="${cat===c}">${c}</button>`).join('')}</div>${pagedItems(groupedProducts(products.filter(p=>cat==='All spices'||p.category===cat)),l=>grid(l,tag),12,route==='home'?'/products':location.href)}`
 const collection=(standalone=false)=>`<section class="wrap section center${standalone?' page-head':''}" id="products">${heading('Shop Maharaja','The spice collection',standalone?1:2)}<div id="listing">${list(standalone?'h2':'h3')}</div></section>`
 const banner=(name,tag,title,text,to,label)=>`<section class="banner ${name}"><div class="wrap">${heading(tag,title)}<p>${text}</p>${cta(to,label)}</div></section>`
 const story=()=>banner('story','Our story','Rooted in Assam.<br><em>Made for Indian kitchens.</em>','Our story begins on Kathal Road in Silchar, with the familiar crackle of cumin in hot oil.','about','Discover our story')
 const trade=()=>banner('trade','For shops & restaurants','Buying in <em>bulk?</em>','Mix whole spices, powders and dry chillies in one request. Choose your pack quantities and ask for delivery pricing.','bulk','Request wholesale pricing')
 const kitchen=()=>banner("kitchen","Recipe of the day","A spoonful of <em>tadka.</em>","Finish a bowl of golden dal with cumin, whole chillies and hot ghee.","recipe-0","Cook dal tadka")
 const recipes=()=>`<section class="wrap section center" id="recipes">${heading('From our kitchen','Cook with Maharaja')}<div class="grid recipes">${book.slice(0,3).map(([n,_,time],i)=>`<a href="#recipe-${i}"><div class="food" style="--pos:${i*50}%"></div><h3>${n}</h3><span>${time} min · View recipe →</span></a>`).join('')}</div></section>`
-const faq=(standalone=false)=>`<section class="wrap section faq" id="faq">${heading('Ordering & delivery','Common questions',standalone?1:2)}${[['Can I mix spices in a quote?','Yes. Add any combination of products and specify the number of packs for each.'],['Which packs can I order?','Pack sizes range from 100 g to 10 kg. Ask the seller for sizes marked on request.'],['How much does delivery cost?','Share your city and PIN code. The seller confirms coverage, freight and timing before you commit.'],['Do I need to sign in or pay?','You can browse as a guest. Verify your email or use Google when submitting a request. Payment is due in cash only at delivery.']].map(([t,s])=>`<details><summary>${t}</summary><p>${esc(s)}</p></details>`).join('')}</section>`
+const faq=(standalone=false)=>`<section class="wrap section faq" id="faq">${heading('Ordering & delivery','Common questions',standalone?1:2)}${[['Can I mix spices in a quote?','Yes. Add any combination of products and specify the number of packs for each.'],['Which packs can I order?','Pack sizes range from ₹10 and ₹20 pouches and 100 g packs up to 1 kg, 5 kg and 10 kg trade bags.'],['How much does delivery cost?','Share your city and PIN code. The seller confirms coverage, freight and timing before you commit.'],['Do I need to sign in or pay?','You can browse as a guest. Verify your email or use Google when submitting a request. Payment is due in cash only at delivery.']].map(([t,s])=>`<details><summary>${t}</summary><p>${esc(s)}</p></details>`).join('')}</section>`
 const feedback=()=>'<p>Verified customer reviews will appear here after completed orders.</p>'
-const home=()=>hero()+`<section class="wrap section center"><h2>Shop by category</h2><div class="cats">${categories()}</div></section><section class="wrap section featured"><div class="row">${heading('Kitchen essentials','Featured spices')}<a class="line" href="#products">View all →</a></div>${grid(products.filter(p=>p.featured))}</section>`+story()+collection()+trade()+recipes()+kitchen()+`<section class="reviews center">${heading('Customer reviews','From your kitchen')}${feedback()}</section>`+faq()
+const home=()=>hero()+`<section class="wrap section center"><h2>Shop by category</h2><div class="cats">${categories()}</div></section><section class="wrap section featured"><div class="row">${heading('Kitchen essentials','Featured spices')}<a class="line" href="#products">View all →</a></div>${grid(groupedProducts(products.filter(p=>p.featured)))}</section>`+story()+collection()+trade()+recipes()+kitchen()+`<section class="reviews center">${heading('Customer reviews','From your kitchen')}${feedback()}</section>`+faq()
 const page=(tag,title,body)=>`<section class="wrap section page"><a class="back" href="#home">← Home</a>${heading(tag,title,1)}${body}</section>`
 const lines=()=>products.filter(p=>state.cart[p.id]).map(p=>`<div class="lineitem">${img(p)}<div><a href="#item-${esc(p.id)}"><b>${esc(p.name)}</b></a><div>${esc(p.size)}</div>${step(p,state.cart[p.id],'bagqty')}</div><button data-do="remove" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">×</button></div>`).join('')
-const input=(name,label,value='',attrs='')=>`<label>${label}<input name="${name}" value="${esc(value)}" ${attrs}></label>`
+const input=(name,label,value='',attrs='')=>inputBox(label,name,value,attrs)
 
 
 const pages={
  home,products:()=>collection(true),faq:()=>faq(true),
  missing:()=>page('404','Page unavailable',cta('products','Browse spices')),
+ privacy:()=>page('Account information','Privacy','<p>We save your verified email, delivery profile and quote requests in our store database. When you send an enquiry, we save the details you provide so the team can respond. Use the account page to update delivery details for future orders. Sign out on shared devices.</p><p>Your bag and cookbook stay on this browser. Your saved spices and addresses sync to your account. Your assigned delivery partner sees the delivery address while fulfilling the order. We use Google for sign-in, Neon for storage and Resend for email. Contact Star Food Udyog through the enquiry form for corrections, access or deletion requests. Clearing browser data leaves account records intact.</p><button class="line" data-do="clear">Clear local data</button>'),
  shipping:()=>page('Customer care','Shipping and cancellations','<h2>Delivery</h2><p>We confirm the route and delivery charges with each quotation. Follow the delivery window in your account. If delivery fails, check the tracking history for a revised date. Share your delivery code only at handover.</p><h2>Cancellations and refunds</h2><p>Use Request cancellation before dispatch. Check the seller’s decision in your order history. For a damaged parcel, return or refund, contact Star Food Udyog with your order reference. The team will confirm next steps and any applicable refund terms.</p>'+cta('contact','Contact the team')),
  terms:()=>page('Star Food Udyog','Terms of use','<p>Requesting a quote is free. Review pack sizes, freight, tax, payment terms and the validity date before accepting. Acceptance confirms your order. Pay the delivery partner the full amount in cash when your parcel arrives. The website records payments and does not collect card details.</p><p>Packaging may vary. Check the label on your batch for ingredients, allergens and the best-before date. Contact us before ordering if you need a label or certificate.</p>'+cta('shipping','Delivery and refunds'))
 }
 function menu(open){$('#menu').hidden=!open;all('[data-do=menu]').forEach(b=>b.setAttribute('aria-expanded',open))}
 function show(title,content,drawer=false){
- modal.classList.toggle('drawer',drawer);$('#panel').innerHTML='<h2 id="dt">'+title+'</h2>'+content
+ modal.classList.toggle('drawer',drawer);$('#panel').innerHTML='<h2 id="dt">'+title+'</h2>'+content;publicLinks(modal)
  if(!modal.open)modal.showModal();modal.scrollTop=0;$('#panel input')?.focus()
 }
 function bag(){const items=lines();show('Your quote bag',items?items+'<p>Pricing and delivery confirmed by the seller.</p>'+cta('cart','Review request'):'<p>Your bag is empty.</p>'+cta('products','Choose spices'),true)}
-function toast(message){clearTimeout(timer);$('#toast').innerHTML=message;$('#toast').classList.add('visible');timer=setTimeout(()=>$('#toast').classList.remove('visible'),3200)}
-function results(value){let s=value.toLowerCase().trim();$('#results').innerHTML=products.filter(p=>[p.name,p.category,p.size,p.description].join(' ').toLowerCase().includes(s)).map(p=>`<a class="result" href="#item-${esc(p.id)}">${img(p)}${esc(p.name)} →</a>`).join('')||'<p>No matches. Try “cumin” or “chilli”.</p>'}
-function render(){
+function toast(message){clearTimeout(timer);$('#toast').innerHTML=message;publicLinks($('#toast'));$('#toast').classList.add('visible');timer=setTimeout(()=>$('#toast').classList.remove('visible'),3200)}
+function results(value){let s=value.toLowerCase().trim();$('#results').innerHTML=products.filter(p=>[p.name,p.category,p.size,p.description].join(' ').toLowerCase().includes(s)).map(p=>`<a class="result" href="#item-${esc(p.id)}">${img(p)}${esc(p.name)} · ${esc(p.size)} →</a>`).join('')||'<p>No matches. Try “cumin” or “chilli”.</p>';publicLinks($('#results'))}
+async function render(){
+ const seq=++renderSeq
  observer?.disconnect();$('video')?.pause();modal.close();menu(false);draft={};route=currentView();cat='All spices'
+ if(PRIVATE_ROUTES.has(route)&&!accounts){
+  main.dataset.view=route;main.innerHTML='<div class="skeleton"></div>'
+  try{await ensureWorkspace()}catch(err){console.error(err);if(seq===renderSeq)main.innerHTML='<section class="wrap section"><h1>Store temporarily unavailable</h1><a href="/">Try again</a></section>';return}
+  if(seq!==renderSeq)return
+ }else if(ENQUIRY_ROUTES.has(route)&&!enquiryInstalled){
+  try{await ensureEnquiry()}catch(err){console.error(err);if(seq===renderSeq)main.innerHTML='<section class="wrap section"><h1>Store temporarily unavailable</h1><a href="/">Try again</a></section>';return}
+  if(seq!==renderSeq)return
+ }
  let html
  if(route.startsWith('item-')&&product(route.slice(5)))html=detail(product(route.slice(5)))
  else if(/^recipe-([0-9]|1[01])$/.test(route))html=cook(Number(route.slice(7)))
- else if(/^category-[012]$/.test(route)){cat=cats[+route.at(-1)];html=collection(true)}
+ else if(/^category-[0-3]$/.test(route)){cat=cats[+route.at(-1)];html=collection(true)}
  else html=(Object.hasOwn(pages,route)?pages[route]:pages.missing)()
  main.dataset.view=route;main.innerHTML=html;badge();if($('video'))startFilm()
  document.title=(route==='recipes'?'Recipes':route.startsWith('category-')?cats[+route.at(-1)]:route==='admin'?'Orders · Admin':route==='home'?'Spices from Silchar':route==='about'?'Our story · Silchar, Assam':route==='contact'?'Contact · Opposite Goshala, Kathal Road':$('main h1,main h2')?.innerText.replace(/\s+/g,' ')||'Shop')+' | Maharaja Masala'
  all('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+route||a.dataset.route===route||a.dataset.route==='recipes'&&route.startsWith('recipe-')))
  $('nav button').classList.toggle('active',/^(products|category|item)/.test(route))
  window.scrollTo(0,0);main.focus({preventScroll:true})
- reveal.disconnect();ready();publicLinks();if(route==="contact"&&param("topic")==="distributor")$("#enquiry")?.scrollIntoView();if(route==='recipes'&&(pageNumber()>1||param('meal')))document.querySelector('[data-meal]')?.parentElement.scrollIntoView({block:'start'});if(!calm.matches){main.animate([{opacity:.6},{opacity:1}],{duration:240});all('.card,.steps>div,.recipes a,.banner .wrap').forEach(el=>reveal.observe(el))}
+ reveal.disconnect();ready();publicLinks(main);if(route==="contact"&&param("topic")==="distributor")$("#enquiry")?.scrollIntoView();if(route==='recipes'&&(pageNumber()>1||param('meal')))document.querySelector('[data-meal]')?.parentElement.scrollIntoView({block:'start'});if(!calm.matches){all('.steps>div,.recipes a,.banner .wrap').forEach(el=>reveal.observe(el))}
 }
 const reveal=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){reveal.unobserve(e.target);e.target.animate([{opacity:0,transform:'translateY(18px)'},{opacity:1,transform:'none'}],{duration:450,easing:'ease-out'})}}))
 document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)})
@@ -111,6 +129,7 @@ document.addEventListener('click',e=>{
  case 'bag':bag();break
  case 'search':show('Search spices','<input id="query" aria-label="Search by spice or size" placeholder="Try cumin or 10 kg"><div id="results"></div>');results('');$('#query').setAttribute('list','suggestions');$('#query').insertAdjacentHTML('afterend','<datalist id="suggestions">'+[...new Set([...(state.searches||[]),...products.map(p=>p.name)])].map(x=>'<option value="'+esc(x)+'"></option>').join('')+'</datalist>');$('#query').oninput=e=>results(e.target.value);$('#query').onchange=e=>{state.searches=[e.target.value.slice(0,60),...(state.searches||[])].slice(0,5);persist()};break
  case 'filter':{const id=cats.indexOf(b.textContent);location.assign(shopRoutes.path(id<0?'products':'category-'+id));break}
+ case 'pack':{const art=b.closest('.card'),parent=art?.parentNode,idx=parent?[...parent.children].indexOf(art):-1,g=b.dataset.group,tag=b.dataset.tag||'h3';chosen[g]=id;if(art&&p){art.outerHTML=card(p,tag);const nextCard=parent?.children[idx];publicLinks(nextCard);nextCard?.querySelector('.packs button[data-id="'+id+'"]')?.focus({preventScroll:true})}break}
  case 'fav':state.saved=state.saved.includes(id)?state.saved.filter(x=>x!==id):[...state.saved,id];persist();all('.fav[data-id="'+id+'"]').forEach(el=>el.setAttribute('aria-pressed',state.saved.includes(id)));if(route==='saved')render();break
  case 'qty':draft[id]=Math.max(1,Math.min(999,(draft[id]||1)+Number(b.dataset.val)));all('[data-do=qty][data-id="'+id+'"]').forEach(el=>el.parentNode.querySelector('b').textContent=draft[id]);break
  case 'add':state.cart[id]=Math.min(999,(state.cart[id]||0)+(draft[id]||1));persist();if(!calm.matches)$('#count').animate([{transform:'scale(1.6)'},{transform:'scale(1)'}],{duration:340});toast(esc(p.name)+' added · <button data-do="bag">View bag →</button>');break
@@ -127,19 +146,18 @@ document.addEventListener('click',e=>{
 window.onstorage=()=>{if(localStorage.mmStore2){state=read();badge();if(['admin','account'].includes(route))render();}}
 window.onpopstate=()=>{if(!location.hash)render()}
 window.onhashchange=()=>{if(location.hash)render()}
-new MutationObserver(publicLinks).observe(document.body,{subtree:true,childList:true})
 const book=[
-['Dal tadka','Dinner',35,'turmeric seeds dry-chilli','0.75 cup red lentils|2.5 cups water|0.5 tsp turmeric|1 tbsp ghee|1 tsp cumin seeds|1 dried chilli','Rinse the lentils until the water runs clear.|Simmer with water and turmeric for 20–25 minutes until soft. Season with salt.|Warm the ghee, briefly toast the cumin and dried chilli, then pour over the dal.'],
+['Dal tadka','Dinner',35,'turmeric seeds teja-100g','0.75 cup red lentils|2.5 cups water|0.5 tsp turmeric|1 tbsp ghee|1 tsp cumin seeds|1 dried chilli','Rinse the lentils until the water runs clear.|Simmer with water and turmeric for 20–25 minutes until soft. Season with salt.|Warm the ghee, briefly toast the cumin and dried chilli, then pour over the dal.'],
 ['Jeera aloo','Lunch',25,'seeds turmeric','3 potatoes|1 tbsp oil|1 tsp cumin seeds|0.5 tsp turmeric','Boil the potatoes until tender. Cool, peel and cube.|Heat the oil and let the cumin crackle. Stir in turmeric.|Toss in the potatoes with salt and cook until the edges turn crisp.'],
 ['Cucumber raita','Lunch',10,'cumin','1 cucumber|1 cup plain yoghurt|0.5 tsp cumin powder|1 tbsp mint leaves','Grate the cucumber and gently squeeze out excess water.|Whisk yoghurt with cumin and a pinch of salt.|Fold in cucumber and chopped mint. Serve chilled.'],
-['Aloo pitika','Lunch',25,'dry-chilli','3 potatoes|1 tbsp mustard oil|0.5 onion|1 dried chilli|1 tbsp coriander','Boil potatoes until tender. Peel and mash while warm.|Toast the dried chilli in a dry pan and crumble it.|Mix with finely chopped onion, chilli, mustard oil, coriander and salt. Serve with rice.'],
+['Aloo pitika','Lunch',25,'teja-100g','3 potatoes|1 tbsp mustard oil|0.5 onion|1 dried chilli|1 tbsp coriander','Boil potatoes until tender. Peel and mash while warm.|Toast the dried chilli in a dry pan and crumble it.|Mix with finely chopped onion, chilli, mustard oil, coriander and salt. Serve with rice.'],
 ['Turmeric poha','Breakfast',15,'turmeric seeds','1.5 cups thick poha|0.5 tsp turmeric|1 tsp cumin seeds|2 tbsp peanuts|1 tbsp oil|0.5 lemon','Rinse the poha briefly and drain.|Toast peanuts and cumin in hot oil. Stir in turmeric.|Fold in poha, salt and a splash of water. Cover for 3 minutes and finish with lemon.'],
-['Besan chilla','Breakfast',20,'chilli cumin','1 cup gram flour|0.75 cup water|0.5 tsp chilli powder|0.5 tsp cumin powder|2 tsp oil','Whisk flour with water, spices and salt into a smooth batter.|Brush a hot pan with oil and spread a thin ladle of batter.|Cook both sides until golden and cooked through. Repeat with the remaining batter.'],
-['Tomato tenga','Dinner',35,'turmeric dry-chilli','3 tomatoes|2 cups diced bottle gourd|0.5 tsp turmeric|1 dried chilli|1 tbsp mustard oil|2 cups water','Warm the oil and briefly fry the dried chilli.|Add chopped tomatoes, turmeric and salt. Cook down to a pulp.|Stir in bottle gourd and water. Simmer until tender and serve with steamed rice.'],
-['Jeera rice','Dinner',25,'seeds mix','1 cup basmati rice|1.75 cups water|1 tsp cumin seeds|1 tbsp ghee|0.5 tsp whole spice mix','Rinse rice well and drain.|Heat ghee and toast the cumin and whole spices until fragrant. Stir in rice.|Add water and salt. Cover and cook over low heat until tender, then rest for 5 minutes and fluff.'],
+['Besan chilla','Breakfast',20,'besan chilli cumin','1 cup gram flour|0.75 cup water|0.5 tsp chilli powder|0.5 tsp cumin powder|2 tsp oil','Whisk flour with water, spices and salt into a smooth batter.|Brush a hot pan with oil and spread a thin ladle of batter.|Cook both sides until golden and cooked through. Repeat with the remaining batter.'],
+['Tomato tenga','Dinner',35,'turmeric teja-100g','3 tomatoes|2 cups diced bottle gourd|0.5 tsp turmeric|1 dried chilli|1 tbsp mustard oil|2 cups water','Warm the oil and briefly fry the dried chilli.|Add chopped tomatoes, turmeric and salt. Cook down to a pulp.|Stir in bottle gourd and water. Simmer until tender and serve with steamed rice.'],
+['Jeera rice','Dinner',25,'seeds','1 cup basmati rice|1.75 cups water|1.5 tsp cumin seeds|1 tbsp ghee|1 bay leaf','Rinse rice well and drain.|Heat ghee and toast the cumin seeds and bay leaf until fragrant. Stir in rice.|Add water and salt. Cover and cook over low heat until tender, then rest for 5 minutes and fluff.'],
 ['Kala chana chaat','Snacks',10,'cumin chilli','2 cups cooked black chickpeas|1 tomato|0.5 onion|0.5 tsp cumin powder|0.25 tsp chilli powder|1 lemon','Chop the onion and tomato finely.|Toss with cooked chickpeas, spices and a pinch of salt.|Squeeze over the lemon and serve immediately.'],
 ['Paneer tikka','Snacks',40,'guntur cumin turmeric','250 g paneer|3 tbsp thick yoghurt|0.25 tsp Guntur chilli powder|0.5 tsp cumin powder|0.25 tsp turmeric|1 tbsp oil','Cube paneer. Whisk yoghurt with spices, salt and half the oil.|Coat the cubes in the marinade and chill for 20 minutes.|Heat remaining oil and sear the paneer on all sides until lightly charred.'],
-['Aloo bhaji','Breakfast',20,'teja-yellow turmeric','3 potatoes|1 dried chilli|0.25 tsp turmeric|1 tbsp oil','Slice peeled potatoes into thin matchsticks and pat dry.|Heat oil and briefly toast a piece of dried chilli, adjusting to taste.|Add potatoes, turmeric and salt. Cook over medium heat, stirring until tender and crisp.'],
+['Aloo bhaji','Breakfast',20,'teja-100g turmeric','3 potatoes|1 dried chilli|0.25 tsp turmeric|1 tbsp oil','Slice peeled potatoes into thin matchsticks and pat dry.|Heat oil and briefly toast a piece of dried chilli, adjusting to taste.|Add potatoes, turmeric and salt. Cook over medium heat, stirring until tender and crisp.'],
 ['Golden milk','Breakfast',10,'turmeric','2 cups milk|0.5 tsp turmeric|1 tsp grated ginger|1 tsp sugar','Combine milk, ginger and turmeric in a small saucepan.|Bring to a gentle simmer and stir for 5 minutes.|Strain into cups and sweeten to taste.']
 ]
 const photoFor=i=>'<div class="dishImage" style="background-image:url(images/plate'+i+'.webp)"></div>'
@@ -161,16 +179,17 @@ const notes={
  turmeric:['Golden & earthy',0,'Rice, lentils and milk','Stir into the base of a curry for even colour.',[0,4,11],2],
  seeds:['Nutty & warm',0,'Potatoes, rice and lentils','Toast in hot ghee until the seeds crackle.',[1,7,0],1],
  cumin:['Toasty & fragrant',0,'Yoghurt, chickpeas and paneer','Sprinkle over cool dishes just before serving.',[2,8,9],1],
- mix:['Layered & aromatic',1,'Pilaf and vegetable curries','Warm whole spices in oil before adding rice.',[7,6,1],1],
+ methi:['Nutty & savoury',0,'Pickles, kadhi and vegetable curries','Briefly warm whole fenugreek seeds without scorching.',[0,1,6],1],
+ mouri:['Sweet & aromatic',0,'Curries, fish dishes and breads','Crush lightly or temper whole for a bright finish.',[7,6,1],1],
+ sasya:['Sharp & crackling',1,'Dal, potatoes and pickles','Drop into hot oil and cover until the seeds pop.',[1,3,6],1],
  chilli:['Bright & warming',3,'Gram flour, chickpeas and potatoes','Stir into moist ingredients to avoid scorching.',[5,8,10],0],
  guntur:['Bold & fiery',5,'Paneer and tomato gravies','Start with a pinch and adjust after tasting.',[9,5,8],0],
- 'dry-chilli':['Smoky & warm',3,'Dal, potatoes and tomatoes','Toast whole, then crumble to taste.',[0,3,6],0],
- 'teja-green':['Pungent & bright',4,'Dal and spice blends','Use a small piece in place of a regular dried chilli.',[0,6,3],0],
- 'teja-yellow':['Fruity & hot',4,'Potatoes and lentils','Break into the hot oil for a sharper tempering.',[10,3,0],0]
+ teja:['Sharp & smoky',4,'Dal, potatoes and masala blends','Toast whole or break into hot oil for vibrant heat.',[0,3,6],0],
+ besan:['Warm & nutty',0,'Pakoras, chilla and kadhi','Whisk gradually with water for a smooth, lump-free batter.',[5,8,10],2]
 }
-const profile=p=>{if(!notes[p.id])return `<h3>${esc(p.name)}</h3><p>${esc(p.description)}</p>`;const [title,heat,pair,tip]=notes[p.id];return `<div class="flavour"><small>Kitchen notes</small><h2>${title}</h2><div class="heat" aria-label="Estimated heat ${heat} of 5">${Array.from({length:5},(_,k)=>'<i class="'+(k<heat?'on':'')+'"></i>').join('')} Estimated heat · ${heat}/5</div><p>${tip}</p><b>Pairs well with</b><p>${pair}</p></div>`}
-function fieldGuide(i){let p=products[i];if(!p)return '<p>Contact us for our current range.</p>';if(!notes[p.id])return img(p)+cta('item-'+esc(p.id),'View '+esc(p.name));return `<div class="split guidePane"><img src="images/detail${notes[p.id][5]}.webp" alt="Spice illustration"><div>${profile(p)}${cta('item-'+esc(p.id),'View '+esc(p.name))}</div></div>`}
-pages.guide=()=>cover('story','Spice guide','Know your <em>spices.</em>','Explore the aromas, heat and cooking techniques behind Indian kitchen essentials.',jump('library','Open guide'))+band('The spice library','Find your flavour',`<div id="library" class="filters">${products.map((p,i)=>`<button data-profile="${i}" aria-pressed="${i===0}">${esc(p.name)}</button>`).join('')}</div><div id="field">${fieldGuide(0)}</div>`)+band('Spice origins','From plant to pantry',columns([['Turmeric','A rhizome that grows underground, dried and ground into golden powder.'],['Cumin','The small dried fruits of the cumin plant are known in the kitchen as jeera seeds.'],['Chillies','The fruits of capsicum plants can be dried whole, crushed or milled into powder.']]),'linen')+recipes()
+const profile=p=>{const n=notes[groupKey(p)]||notes[p.id];if(!n)return `<h3>${esc(p.name)}</h3><p>${esc(p.description)}</p>`;const [title,heat,pair,tip]=n;return `<div class="flavour"><small>Kitchen notes</small><h2>${title}</h2><div class="heat" aria-label="Estimated heat ${heat} of 5">${Array.from({length:5},(_,k)=>'<i class="'+(k<heat?'on':'')+'"></i>').join('')} Estimated heat · ${heat}/5</div><p>${tip}</p><b>Pairs well with</b><p>${pair}</p></div>`}
+function fieldGuide(i){let p=groupedProducts(products)[i];if(!p)return '<p>Contact us for our current range.</p>';const n=notes[groupKey(p)]||notes[p.id];if(!n)return img(p)+cta('item-'+esc(p.id),'View '+esc(p.name));return `<div class="split guidePane"><img src="images/detail${n[5]}.webp" alt="Spice illustration"><div>${profile(p)}${cta('item-'+esc(p.id),'View '+esc(p.name))}</div></div>`}
+pages.guide=()=>cover('story','Spice guide','Know your <em>spices.</em>','Explore the aromas, heat and cooking techniques behind Indian kitchen essentials.',jump('library','Open guide'))+band('The spice library','Find your flavour',`<div id="library" class="filters">${groupedProducts(products).map((p,i)=>`<button data-profile="${i}" aria-pressed="${i===0}">${esc(p.name)}</button>`).join('')}</div><div id="field">${fieldGuide(0)}</div>`)+band('Spice origins','From plant to pantry',columns([['Turmeric','A rhizome that grows underground, dried and ground into golden powder.'],['Cumin','The small dried fruits of the cumin plant are known in the kitchen as jeera seeds.'],['Chillies','The fruits of capsicum plants can be dried whole, crushed or milled into powder.']]),'linen')+recipes()
 function columns(data){return '<div class="columns">'+data.map(([t,p],i)=>`<div><small>0${i+1}</small><h3>${t}</h3><p>${p}</p></div>`).join('')+'</div>'}
 function process(){return band('An illustrated guide','From spice to packet',`<div class="process">${[['Sourcing','Variety, growing conditions and harvest timing shape flavour.'],['Sorting & cleaning','Separating stems and debris prepares the harvest for use.'],['Grinding','Milling releases aromatic oils. Whole spices skip this step.'],['Packing','A good seal protects spices from humidity and light.']].map(([t,p],i)=>`<div><img loading="lazy" src="images/detail${i}.webp" alt=""><small>0${i+1}</small><h3>${t}</h3><p>${p}</p></div>`).join('')}</div><p class="caption">Illustrations of typical spice preparation. For batch-specific information, contact Star Food Udyog.</p>`,'linen')}
 const valley=()=>cover('valley','Barak Valley · Assam','Our home in <em>Silchar.</em>','Between the river and the hills, rice, vegetables and a little mustard oil form the starting point for a favourite Assamese lunch.',cta('recipe-3','Make aloo pitika'),2)
@@ -179,10 +198,10 @@ pages.about=()=>originPage()+road()+process()+valley()+band('Our philosophy','St
 pages.quality=()=>cover('harvest','Quality & process','Inside the <em>packet.</em>','Learn how spices are prepared and what to check when choosing a pack.',jump('checks','Explore the guide'))+process()+band('At the shelf','Check your pack','<div id="checks">'+columns([['Seal','Look for a clean, intact seal and a dry packet.'],['Label','Confirm the ingredient list, pack weight, batch number and best-before date.'],['Storage','Reseal after use. Keep away from steam, heat and direct sunlight.']])+'</div>')+band('For trade buyers','Batch information',`<p>Ask for the current registration, label details or quality documents for your chosen batch.</p>${cta('contact','Make an enquiry')}`,'linen')
 function detail(p){
  state.recent=[p.id,...state.recent.filter(id=>id!==p.id)].slice(0,6);persist()
- const n=notes[p.id]||['',0,'','',[0],0],pics=p.image?[]:[p.id+'1080','detail'+n[5],'plate'+n[4][0]]
- const related=products.filter(x=>x.id!==p.id).sort((a,b)=>Number(book[n[4][0]][3].split(' ').includes(b.id))-Number(book[n[4][0]][3].split(' ').includes(a.id))).slice(0,3)
- return `<div class="wrap section"><a class="back" href="#products">← All spices</a><div class="split"><div><button class="magnify" data-magnify aria-label="Enlarge selected photo">${img(p,true)}</button><div class="thumbs">${pics.map((v,i)=>`<button data-pic="${v}" aria-label="${['Packet','Spice illustration','Serving suggestion'][i]}" aria-pressed="${i===0}"><img src="images/${v}.webp" alt=""></button>`).join('')}</div></div>
- <div><small>${esc(p.category)}</small><div class="row"><h1>${esc(p.name)}</h1>${fav(p)}</div><p>${esc(p.description)}</p><label>Pack size<select aria-label="Pack size">${products.filter(x=>x.category===p.category&&(p.category==='Dry Chilli'||x.id===p.id||['chilli','guntur'].includes(p.id)&&['chilli','guntur'].includes(x.id))).map(x=>`<option value="${esc(x.id)}" ${x.id===p.id?'selected':''}>${esc(x.size)} · ${esc(x.name)}</option>`).join('')}</select></label>${buy(p)}${pinCheck}<p>Price by quote · Confirm with seller</p><details><summary>Ingredients & label</summary><p>${esc(p.ingredients||'Confirm exact ingredients and allergens on the pack or request a label from the seller.')}</p></details><details><summary>Storage & shelf life</summary><p>${esc(p.storage||'Keep sealed in a cool, dry cupboard. Follow the best-before date printed on your batch.')}</p></details></div></div></div><div class="stickyBuy">${buy(p)}</div>
+ const n=notes[groupKey(p)]||notes[p.id]||['',0,'','',[0],0],pics=p.image?[]:[p.id+'1080','detail'+n[5],'plate'+n[4][0]]
+ const related=groupedProducts(products.filter(x=>groupKey(x)!==groupKey(p))).sort((a,b)=>Number(book[n[4][0]][3].split(' ').includes(b.id))-Number(book[n[4][0]][3].split(' ').includes(a.id))).slice(0,3)
+ return `<div class="wrap section"><a class="back" href="#products">← All spices</a><div class="split"><div><button class="magnify" data-magnify aria-label="Enlarge selected photo">${img(p,true)}</button><div class="thumbs">${pics.map((v,i)=>`<button data-pic="${v}" aria-label="${['Packet','Spice illustration','Serving suggestion'][i]}" aria-pressed="${i===0}"><img src="${esc(assetUrl('images/'+v+'.webp'))}" alt=""></button>`).join('')}</div></div>
+ <div><small>${esc(p.category)}</small><div class="row"><h1>${esc(p.name)}</h1>${fav(p)}</div><p>${esc(p.description)}</p><label>Pack size<select aria-label="Pack size">${variantsOf(p).map(x=>`<option value="${esc(x.id)}" ${x.id===p.id?'selected':''}>${esc(x.size)} · ${esc(x.name)}</option>`).join('')}</select></label>${buy(p)}${pinCheck}<p>Price by quote · Confirm with seller</p><details><summary>Ingredients & label</summary><p>${esc(p.ingredients||'Confirm exact ingredients and allergens on the pack or request a label from the seller.')}</p></details><details><summary>Storage & shelf life</summary><p>${esc(p.storage||'Keep sealed in a cool, dry cupboard. Follow the best-before date printed on your batch.')}</p></details></div></div></div><div class="stickyBuy">${buy(p)}</div>
  <section class="linen"><div class="wrap section split">${profile(p)}${photoFor(n[4][0])}</div></section>`+band('Recommended dishes','In the kitchen',dishCards(n[4]))+band('Pairings','Complete your spice box',grid(related),'linen')+band('Customer reviews','From our customers','<p>No verified reviews yet for this spice.</p>','center')
 }
 function enquiry(kind){
@@ -199,10 +218,10 @@ pages.contact=()=>cover('story','Contact Maharaja','Let’s <em>talk.</em>','Ask
 const table=()=>`<form id="catalogue">${products.map(p=>`<div class="packRow">${img(p)}<a href="#item-${esc(p.id)}">${esc(p.name)}</a><span>${esc(p.size)}</span><label>Packs<input type="number" min="0" max="999" value="0" aria-label="${esc(p.name)} packs" name="${esc(p.id)}"></label></div>`).join('')}<div class="row total"><b id="selectedPacks">0 packs</b><button class="cta">Add to quote →</button></div></form>`
 pages.bulk=()=>cover('trade','Wholesale orders','Stock your <em>kitchen.</em>','Compare all spices and request a single quote for a mixed order.',jump('builder','Build a quote'))+band('For trade buyers','Who we supply',columns([['Retailers','Choose shelf packs across the range.'],['Restaurants & caterers','Plan quantities for daily menus and events.'],['Distributors','Discuss supply for your sales territory.']]))+band('Pack comparison','Build your order','<div id="builder">'+table()+'</div>','linen')+band('How it works','From selection to quote',columns([['Select','Choose the number of packs for each spice above.'],['Review','Check your selection and provide your delivery city.'],['Track','Follow your request from the account page.']]),'journey')+cover('valley','Distribution','Partner with <em>us.</em>','Introduce your business and the markets you serve.','<a class="cta" href="/contact?topic=distributor">Enquire about distribution</a>',2)+delivery()+enquiry('Wholesale')+faq()
 const recent=()=>band('Your history','Recently viewed',state.recent.length?grid(state.recent.map(product).filter(Boolean)):empty('Your most recent spices will appear here.'),'linen')
-function empty(msg){return '<div class="empty"><span class="circle c0"></span><p>'+msg+'</p>'+cta('products','Discover spices')+'</div>'}
-pages.saved=()=> page('Wishlist','Saved spices',state.saved.length?pagedItems(products.filter(p=>state.saved.includes(p.id)),l=>grid(l,'h2'),9):empty('Use the heart on any packet to keep it here.'))+band('Suggestions','Try these next',grid(products.filter(p=>!state.saved.includes(p.id)).slice(0,3)))+recent()
+function empty(msg){return emptyState(msg,cta('products','Discover spices'))}
+pages.saved=()=> page('Wishlist','Saved spices',state.saved.length?pagedItems(products.filter(p=>state.saved.includes(p.id)),l=>grid(l,'h2'),9):empty('Use the heart on any packet to keep it here.'))+band('Suggestions','Try these next',grid(groupedProducts(products.filter(p=>!state.saved.includes(p.id))).slice(0,3)))+recent()
 
-const groups={Shop:[['products','All spices'],['category-0','Ground spices'],['category-1','Whole spices'],['category-2','Dry chillies'],['guide','Spice guide']],Wholesale:[['bulk','Wholesale catalogue'],['account','Track orders']],Story:[['about','Our story'],['quality','Quality & process']]}
+const groups={Shop:[['products','All spices'],['category-0','Ground spices'],['category-1','Whole spices'],['category-2','Dry chillies'],['category-3','Besan & flours'],['guide','Spice guide']],Wholesale:[['bulk','Wholesale catalogue'],['account','Track orders']],Story:[['about','Our story'],['quality','Quality & process']]}
 const links=arr=>arr.map(([id,t])=>'<a href="#'+id+'">'+t+'</a>').join('')
 const toggle=key=>`<button data-do="menu" data-group="${key}" aria-expanded="false" aria-controls="menu">${key==='Story'?'Our story':key} <svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>`
 $('nav').innerHTML='<a href="#home">Home</a>'+toggle('Shop')+'<a href="#recipes">Recipes</a>'+toggle('Wholesale')+toggle('Story')+'<a href="#contact">Contact</a>'
@@ -213,12 +232,14 @@ function expand(b){
  m.dataset.key=k
  let values=groups[k]||[...groups.Shop,...groups.Wholesale,...groups.Story.slice(0,2),['recipes','Recipes'],['saved','Wishlist'],['contact','Contact']]
  let pic={Shop:'spices',Wholesale:'hero',Story:'harvest',All:'story'}[k]
- m.innerHTML='<div class="wrap mega"><div class="links">'+links(values)+'</div><img alt="" src="images/'+pic+'.webp"></div>'
+ m.innerHTML='<div class="wrap mega"><div class="links">'+links(values)+'</div><img alt="" src="'+esc(assetUrl('images/'+pic+'.webp'))+'"></div>';publicLinks(m)
  menu(true);all('[data-do=menu]').forEach(el=>el.setAttribute('aria-expanded',el===b))
 }
 function ready(){
  all('nav button[data-group]').forEach(el=>el.classList.toggle('active',groups[el.dataset.group].some(([id])=>id===route)||el.dataset.group==='Shop'&&/^(category-|item-)/.test(route)))
- accounts.mount()
+ wirePinChecker()
+ if($('#ask')&&typeof setupEnquiryGuide==='function')setupEnquiryGuide()
+ if(accounts)accounts.mount()
  all('#catalogue input').forEach(el=>el.oninput=()=>$('#selectedPacks').textContent=all('#catalogue input').reduce((s,n)=>s+Number(n.value),0)+' packs')
  let variant=$('[aria-label="Pack size"]');if(variant&&variant.options.length===1){variant.disabled=true;variant.style.opacity=1}if(variant)variant.onchange=()=>location.assign(shopRoutes.path('item-'+variant.value))
  if(!calm.matches)all('.process>div,.columns>div,.supper a,.origins,.guidePane,.packRow').forEach(el=>reveal.observe(el))
@@ -227,11 +248,11 @@ document.addEventListener('click',e=>{
  let b=e.target.closest('button');if(!b)return
  const d=b.dataset
  if(d.jump)document.getElementById(d.jump)?.scrollIntoView({behavior:calm.matches?'instant':'smooth'})
- if(d.meal){meal=d.meal;remember({meal:meal==='All'?null:meal,page:null});all('[data-meal]').forEach(el=>el.setAttribute('aria-pressed',el===b));$('#cooklist').innerHTML=visibleRecipes()}
+ if(d.meal){meal=d.meal;remember({meal:meal==='All'?null:meal,page:null});all('[data-meal]').forEach(el=>el.setAttribute('aria-pressed',el===b));$('#cooklist').innerHTML=visibleRecipes();publicLinks($('#cooklist'))}
  if(d.serv){let i=Number(route.slice(7)),checked=all('#checklist :checked').map(el=>el.dataset.num);serves=Math.max(1,Math.min(12,serves+Number(d.serv)));$('#serv').textContent=serves+(serves===1?' serving':' servings');$('#checklist').innerHTML=measured(i);checked.forEach(n=>all('#checklist input')[n].checked=true)}
  if(d.keep){let i=+d.keep;state.cookbook=state.cookbook.includes(i)?state.cookbook.filter(k=>k!==i):[...state.cookbook,i];persist();b.textContent=state.cookbook.includes(i)?'Saved ✓':'Save recipe'}
- if(d.profile){all('[data-profile]').forEach(el=>el.setAttribute('aria-pressed',b===el));$('#field').innerHTML=fieldGuide(+d.profile)}
- if(d.pic){all('[data-pic]').forEach(el=>el.setAttribute('aria-pressed',el===b));$('.magnify img').src='images/'+d.pic+'.webp';$('.magnify img').alt=b.getAttribute('aria-label')}
+ if(d.profile){all('[data-profile]').forEach(el=>el.setAttribute('aria-pressed',b===el));$('#field').innerHTML=fieldGuide(+d.profile);publicLinks($('#field'))}
+ if(d.pic){all('[data-pic]').forEach(el=>el.setAttribute('aria-pressed',el===b));$('.magnify img').src=assetUrl('images/'+d.pic+'.webp');$('.magnify img').alt=b.getAttribute('aria-label')}
  if('magnify' in d)show(esc(product(route.slice(5)).name),$('.magnify').innerHTML)
 
 })
@@ -246,5 +267,12 @@ document.addEventListener('submit',e=>{
 },true)
 
 
-const accounts=installAccounts()
-Promise.all([fetch('/api/catalog').then(r=>{if(!r.ok)throw Error();return r.json()}),accounts.init()]).then(([data])=>{products=data;cleanCart();render()}).catch(err=>{console.error(err);main.innerHTML='<section class="wrap section"><h1>Store temporarily unavailable</h1><a href="/">Try again</a></section>'})
+const catalogReq=fetch('/api/catalog').then(r=>{if(!r.ok)throw Error();return r.json()})
+const initialRoute=currentView()
+const preloadReq=PRIVATE_ROUTES.has(initialRoute)?ensureWorkspace().catch(()=>null):ENQUIRY_ROUTES.has(initialRoute)?ensureEnquiry().catch(()=>null):Promise.resolve()
+Promise.all([catalogReq,preloadReq]).then(async([data])=>{
+ products=data;cleanCart();publicLinks(document);await render()
+ if(!PRIVATE_ROUTES.has(initialRoute)){
+  apiFetch('session').then(s=>{if(s?.user)ensureWorkspace(s).then(()=>{badge();all('.fav').forEach(el=>el.setAttribute('aria-pressed',state.saved.includes(el.dataset.id)))}).catch(()=>{})}).catch(()=>{})
+ }
+}).catch(err=>{console.error(err);main.innerHTML='<section class="wrap section"><h1>Store temporarily unavailable</h1><a href="/">Try again</a></section>'})

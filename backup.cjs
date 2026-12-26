@@ -6,7 +6,7 @@ const {
   createDecipheriv,
 } = require("node:crypto");
 const { gzipSync, gunzipSync } = require("node:zlib");
-const { migrate } = require("./operations.cjs");
+const { runMigrations: migrate } = require("./apps/api/dist/common/database.service.js");
 const tables = [
   "shop_customers",
   "shop_delivery_partners",

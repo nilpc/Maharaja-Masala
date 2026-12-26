@@ -222,19 +222,38 @@ function addDays(isoDate, days) {
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover, 2FA settlement, reports and enquiries", async (t) => {
-  const port = await freePort();
-  const origin = "http://127.0.0.1:" + port;
+  const apiPort = await freePort();
+  const webPort = await freePort();
+  const apiUrl = "http://127.0.0.1:" + apiPort;
+  const origin = "http://127.0.0.1:" + webPort;
   const db = new PGlite();
   let app;
+  let webProc;
   let cdp;
   t.after(async () => {
     try {
       if (cdp) await cdp.close();
     } finally {
       try {
-        if (app) await app.close();
+        if (webProc && webProc.exitCode === null) {
+          webProc.kill("SIGTERM");
+          await new Promise((resolve) => {
+            const timer = setTimeout(() => {
+              try { webProc.kill("SIGKILL"); } catch {}
+              resolve();
+            }, 3000);
+            webProc.once("exit", () => {
+              clearTimeout(timer);
+              resolve();
+            });
+          });
+        }
       } finally {
-        await db.close();
+        try {
+          if (app) await app.close();
+        } finally {
+          await db.close();
+        }
       }
     }
   });
@@ -247,6 +266,8 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     AUTH_SECRET: randomUUID(),
     EMAIL_FROM: "e2e@example.test",
     RESEND_API_KEY: "stub",
+    SERVE_LEGACY_PUBLIC: "false",
+    TRUST_PROXY_HOPS: "1",
   };
   const google = {
     verifyIdToken: async ({ audience, idToken }) => {
@@ -262,7 +283,48 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     deliver: async (_, email, code) => mail.set(email, code),
     notify: async () => {},
   });
-  await app.listen(port, "127.0.0.1");
+  await app.listen(apiPort, "127.0.0.1");
+
+  let webStderr = "";
+  webProc = spawn(
+    process.execPath,
+    [
+      path.join(__dirname, "node_modules/next/dist/bin/next"),
+      "start",
+      "-p",
+      String(webPort),
+      "-H",
+      "127.0.0.1",
+    ],
+    {
+      cwd: path.join(__dirname, "apps/web"),
+      env: { ...process.env, API_INTERNAL_URL: apiUrl },
+      stdio: ["ignore", "ignore", "pipe"],
+    },
+  );
+  webProc.stderr.on("data", (c) => {
+    webStderr += c;
+  });
+
+  const readyDeadline = Date.now() + 30000;
+  let webReady = false;
+  while (Date.now() < readyDeadline) {
+    if (webProc.exitCode !== null) {
+      throw new Error("Next.js server exited early:\n" + webStderr);
+    }
+    try {
+      const r = await fetch(origin + "/health");
+      if (r.ok) {
+        webReady = true;
+        break;
+      }
+    } catch {}
+    await delay(150);
+  }
+  if (!webReady) {
+    throw new Error("Timed out waiting for Next.js server:\n" + webStderr);
+  }
+
   cdp = await launchChromeCdp();
 
   const errors = [];
@@ -398,13 +460,19 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
       await loaded;
     }
 
+    const isHydratedExpr = (q) =>
+      `(() => { const el = document.querySelector(${q}); return Boolean(el && Object.keys(el).some(k => k.startsWith("__reactProps$") || k.startsWith("__reactFiber$"))); })()`;
+
     async function fill(selector, value) {
       const q = JSON.stringify(selector);
       const v = JSON.stringify(String(value));
-      await waitFor(`document.querySelector(${q})`);
+      await waitFor(isHydratedExpr(q));
       await evaluate(`(() => {
         const el = document.querySelector(${q});
-        el.value = ${v};
+        const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+        if (setter) setter.call(el, ${v});
+        else el.value = ${v};
         el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
       })()`);
@@ -413,31 +481,30 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     async function selectOption(selector, value) {
       const q = JSON.stringify(selector);
       const v = JSON.stringify(String(value));
-      await waitFor(`document.querySelector(${q})`);
+      await waitFor(isHydratedExpr(q));
       await evaluate(`(() => {
         const el = document.querySelector(${q});
-        el.value = ${v};
+        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+        if (setter) setter.call(el, ${v});
+        else el.value = ${v};
+        el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
       })()`);
     }
 
     async function check(selector) {
       const q = JSON.stringify(selector);
-      await waitFor(`document.querySelector(${q})`);
+      await waitFor(isHydratedExpr(q));
       await evaluate(`(() => {
         const el = document.querySelector(${q});
-        if (!el.checked) {
-          el.checked = true;
-          el.dispatchEvent(new Event("input", { bubbles: true }));
-          el.dispatchEvent(new Event("change", { bubbles: true }));
-        }
+        if (!el.checked) el.click();
       })()`);
     }
 
     async function click(selector) {
       const q = JSON.stringify(selector);
       await waitFor(
-        `(() => { const el = document.querySelector(${q}); return el && !el.disabled; })()`,
+        `(() => { const el = document.querySelector(${q}); return Boolean(el && !el.disabled && Object.keys(el).some(k => k.startsWith("__reactProps$") || k.startsWith("__reactFiber$"))); })()`,
       );
       await evaluate(`(() => {
         const el = document.querySelector(${q});
@@ -489,6 +556,9 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
 
   async function signInGoogle(page, email, sub) {
     await page.goto(origin + "/account");
+    await page.waitFor(
+      `performance.getEntriesByType("resource").some(r => r.name.endsWith("/api/session") && r.responseEnd > 0)`,
+    );
     const session = await page.eval(
       `fetch("/api/session", { credentials: "same-origin" }).then(r => r.json())`,
     );
@@ -539,6 +609,15 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     await buyer.goto(origin + "/");
     await buyer.waitFor(`document.querySelectorAll(".featured .card").length > 0`);
     assert.match(await buyer.eval("document.title"), /Maharaja Masala/);
+    const guestAssets = await buyer.eval(
+      `performance.getEntriesByType("resource").map(r => new URL(r.name).pathname)`,
+    );
+    for (const apiPath of ["/api/seller/orders", "/api/seller/overview", "/api/seller/reports"]) {
+      assert.ok(
+        !guestAssets.includes(apiPath),
+        `Guest homepage unexpectedly requested seller endpoint ${apiPath}`,
+      );
+    }
 
     const brokenImages = await buyer.eval(`(async () => {
       const imgs = [...document.querySelectorAll("img")];
@@ -557,6 +636,32 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
         .map((img) => img.getAttribute("src"));
     })()`);
     assert.deepEqual(brokenImages, []);
+
+    await buyer.goto(origin + "/products");
+    await buyer.waitFor(`document.querySelectorAll("#listing .card").length === 10`);
+    const productTitles = await buyer.eval(
+      `[...document.querySelectorAll("#listing .card h2")].map(h => h.textContent.trim())`,
+    );
+    assert.ok(productTitles.includes("Maharaja Besan"));
+    assert.ok(productTitles.includes("Fenugreek Seeds"));
+    assert.ok(productTitles.includes("Fennel Seeds"));
+    assert.ok(productTitles.includes("Mustard Seeds"));
+    assert.ok(!productTitles.includes("Whole Spice Mix"));
+    assert.equal(
+      productTitles.filter((t) => t === "Dry Chilli Teja").length,
+      1,
+    );
+    await buyer.click('#listing button[data-do="pack"][data-id="turmeric-10"]');
+    await buyer.waitFor(
+      `document.querySelector('#listing button[data-do="add"][data-id="turmeric-10"]')`,
+    );
+    await buyer.click('#listing button[data-do="pack"][data-id="teja"]');
+    await buyer.waitFor(
+      `document.querySelector('#listing button[data-do="add"][data-id="teja"]')`,
+    );
+
+    await buyer.goto(origin + "/bulk");
+    await buyer.waitFor(`document.querySelectorAll("#catalogue .packRow").length === 14`);
 
     await buyer.goto(origin + "/products/guntur");
     await buyer.fill("#areaPin", "788001");
@@ -712,9 +817,9 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     await buyer.click(`details.work-item[data-record="${orderId}"] > summary`);
     await buyer.click(`button[data-handover="${orderId}"]`);
     await buyer.waitFor(
-      `/^\\d{6}$/.test((document.querySelector("dialog[open] h2:not(#dt)")?.innerText || "").trim())`,
+      `/^\\d{6}$/.test((document.querySelector("dialog[open] .handover-code")?.innerText || "").trim())`,
     );
-    const handoverOtp = (await buyer.text("dialog[open] h2:not(#dt)")).trim();
+    const handoverOtp = (await buyer.text("dialog[open] .handover-code")).trim();
     assert.match(handoverOtp, /^\d{6}$/);
 
     await partner.fill(jobSel + ' input[name="recipient"]', "Ananya Das");
@@ -740,10 +845,9 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     await seller.fill('.ops-box input[name="reference"]', "Counter RC-100");
     await seller.fill('.ops-box input[name="approval"]', approvalCode);
     await seller.click('button[data-flow="cash"]');
-    await seller.eval("window.__e2ePrev = true");
     await seller.click("dialog.review-action[open] button.cta");
     await seller.waitFor(
-      `!window.__e2ePrev && [...document.querySelectorAll(".ops-box h3")].some(h => h.textContent.includes("Cash on delivery · Settled"))`,
+      `[...document.querySelectorAll(".ops-box h3")].some(h => h.textContent.includes("Cash on delivery · Settled"))`,
     );
 
     await seller.goto(origin + "/admin?view=reports");
@@ -776,6 +880,8 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     const routesToCheck = [
       [buyer, "/", ".featured .card"],
       [buyer, "/products", ".card"],
+      [buyer, "/products/besan-flours", ".card"],
+      [buyer, "/bulk", "#catalogue"],
       [buyer, "/products/guntur", ".split h1"],
       [buyer, "/contact", "#ask"],
       [buyer, "/account", "main h1"],
@@ -820,6 +926,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
           .filter((x) => x.size < 16);
         const targetSelectors = [
           ".step button",
+          ".packs button",
           "#sellerPanel .sales-heading select",
           "#sellerPanel .os-controls select",
           ".ops-row button",
@@ -829,7 +936,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
           for (const el of document.querySelectorAll(sel)) {
             if (!isVisible(el)) continue;
             const r = el.getBoundingClientRect();
-            if (r.width < 44 || r.height < 44) {
+            if (r.width + 0.01 < 44 || r.height + 0.01 < 44) {
               smallTargets.push({ sel, text: el.textContent.trim().slice(0, 24), w: r.width, h: r.height });
             }
           }

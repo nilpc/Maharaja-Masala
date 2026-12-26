@@ -278,12 +278,12 @@ async function main() {
     156,
     "collected",
   );
-  await order(other, [["teja-green", 1, 2460]], 140, "assigned");
+  await order(other, [["teja", 1, 2460]], 140, "assigned");
   await order(
     other,
     [
       ["seeds", 12],
-      ["mix", 18],
+      ["methi", 18],
     ],
     0,
     "received",

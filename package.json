@@ -1,34 +1,45 @@
 {
   "name": "maharaja-masala",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/cf-api",
+    "apps/web"
+  ],
   "scripts": {
+    "build:shared": "npm -w @maharaja/shared run build",
+    "build:api": "npm -w @maharaja/api run build",
+    "build:web": "npm -w @maharaja/web run build",
+    "typecheck:cf-api": "npm -w @maharaja/cf-api run typecheck",
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "lint": "npm run build:shared && npm -w @maharaja/api run typecheck && npm -w @maharaja/cf-api run typecheck && npm -w @maharaja/web run typecheck && node --check server.cjs && node --check demo.cjs && node --check backup.cjs && node --check orders.test.cjs && node --check e2e.test.cjs",
     "start": "node server.cjs",
+    "start:api": "node apps/api/dist/main.js",
+    "start:web": "npm -w @maharaja/web run start",
     "dev": "node server.cjs",
+    "dev:api": "npm -w @maharaja/api run dev",
+    "dev:web": "npm -w @maharaja/web run dev",
     "demo": "node demo.cjs",
     "backup": "node backup.cjs backup",
     "restore": "node backup.cjs restore",
-    "lint": "node --check demo.cjs && node --check reports.cjs && node --check public/reports.js && node --check backup.cjs && node --check cod.cjs && node --check public/cod.js && node --check operations.cjs && node --check public/routes.js && node --check public/dashboard.js && node --check public/navigation.js && node --check pages.cjs && node --check public/operations.js && node --check public/app.js && node --check public/journal.js && node --check order-tools.cjs && node --check server.cjs && node --check public/enquiries.js && node --check public/accounts.js && node --check public/seller.js && node --check validation.cjs && node --check auth.cjs && node --check delivery.cjs && node --check e2e.test.cjs",
-    "build": "node check.cjs",
-    "test": "npm run lint && npm run build && node --test orders.test.cjs",
+    "test": "npm run build:shared && npm run build:api && node --test orders.test.cjs",
     "test:e2e": "node --test e2e.test.cjs"
   },
   "dependencies": {
-    "@nestjs/common": "^11.2.14",
-    "@nestjs/core": "^11.2.14",
-    "@nestjs/platform-express": "^11.2.14",
     "cookie-parser": "^1.4.7",
     "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.6",
     "google-auth-library": "^11.4.1",
     "pdfkit": "^0.21.0",
-    "pg": "^8.23.1",
-    "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3"
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/node": "^22.15.0",
+    "typescript": "5.9.3"
   },
   "overrides": {
     "exceljs": {
