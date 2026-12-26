@@ -41,7 +41,7 @@ export function ProductCard({
       <Link href={`/products/${active.id}`} prefetch={false}>
         <div className="photo">
           <img
-            src={productImageUrl(active)}
+            key={active.id} src={productImageUrl(active)}
             alt=""
             loading="lazy"
             decoding="async"
@@ -81,7 +81,23 @@ export function ProductCard({
           className="add"
           data-do="add"
           data-id={active.id}
-          onClick={() => addToCart(active.id, qty)}
+          onClick={(e) => {
+            addToCart(active.id, qty);
+            if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+            const bag = document.querySelector('button[data-do="bag"]');
+            const img = e.currentTarget.closest("article")?.querySelector("img");
+            if (!img || !bag) return;
+            const a = img.getBoundingClientRect(), b = bag.getBoundingClientRect();
+            if (b.bottom <= 0 || !b.width) return;
+            const ghost = img.cloneNode() as HTMLImageElement;
+            Object.assign(ghost.style, { position:"fixed", pointerEvents:"none", zIndex:"9999",
+              top:a.top+"px", left:a.left+"px", height:a.height+"px", width:a.width+"px", objectFit:"contain" });
+            document.body.append(ghost);
+            const x = b.left+b.width/2-a.left-a.width/2, y = b.top+b.height/2-a.top-a.height/2;
+            ghost.animate([{ transform:"scale(.78)" },
+              {transform:"translate("+x+"px,"+y+"px) scale(.08)", opacity: .5}],
+              {duration:490, easing:"cubic-bezier(.35,0,.25,1)"}).finished.finally(() => ghost.remove());
+          }}
         >
           Add to quote
         </button>

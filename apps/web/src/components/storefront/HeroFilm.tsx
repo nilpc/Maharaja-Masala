@@ -311,10 +311,10 @@ export function HeroFilm() {
       />
       <div className="wrap">
         <div className="heroText">
-          <small>Maharaja Masala</small>
+          <small className="origin-mark">Silchar &nbsp;&bull;&nbsp; Assam</small>
           <div id="copy" key={scene} className="hero-copy-enter">
             <h1>
-              {lead}
+              {lead}{" "}
               <br />
               <em className="italic">{accent}</em>
             </h1>
@@ -322,10 +322,10 @@ export function HeroFilm() {
           </div>
           <div className="pair">
             <Link className="cta" href="/products" prefetch={false}>
-              Shop spices <Icon name="arrow" />
+              Explore spices <Icon name="arrow" />
             </Link>
             <Link href="/bulk" className="line" prefetch={false}>
-              Bulk orders
+              Wholesale
             </Link>
           </div>
         </div>
@@ -339,6 +339,7 @@ export function HeroFilm() {
                 aria-label={`${s[0]} ${s[1]}`}
                 onClick={() => jumpScene(i)}
               >
+                <span className="scene-name"><b>0{i+1}</b> {["Ground", "Whole", "Chillies"][i]}</span>
                 <i style={{ ["--fill" as string]: fills[i] }} />
               </button>
             ))}

@@ -12,11 +12,11 @@ export const metadata: Metadata = {
 export default function ContactPage() {
   return (
     <>
-      <section className="banner spread story">
+      <section className="banner spread valley">
         <div className="wrap">
           <small>Contact Maharaja</small>
           <h1>
-            Let’s <em className="italic">talk.</em>
+            Let’s <em className="italic">talk spices.</em>
           </h1>
           <p>
             Ask about a spice, get help with an order or discuss distributing

@@ -14,7 +14,7 @@ export default function BulkPage() {
         <div className="wrap">
           <small>Wholesale orders</small>
           <h1>
-            Stock your <em className="italic">kitchen.</em>
+            Big flavours.<br/><em className="italic">Bigger packs.</em>
           </h1>
           <p>Compare all spices and request a single quote for a mixed order.</p>
           <a className="cta" href="#builder">

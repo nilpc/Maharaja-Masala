@@ -7,7 +7,7 @@ import {
 } from "@maharaja/shared";
 import { HeroFilm } from "@/components/storefront/HeroFilm";
 import { ProductCard } from "@/components/storefront/ProductCard";
-import { CatalogBrowser } from "@/components/storefront/CatalogBrowser";
+
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { Icon } from "@/components/ui/Icons";
 
@@ -54,7 +54,7 @@ export default function HomePage() {
       </div>
 
       <section className="wrap section center">
-        <h2>Shop by category</h2>
+        <SectionHeading eyebrow="The Maharaja pantry" title="Shop by" accent="category" />
         <div className="cats">
           {CATEGORY_META.map((c) => (
             <Link key={c.slug} href={`/products/${c.slug}`} prefetch={false}>
@@ -67,7 +67,7 @@ export default function HomePage() {
 
       <section className="wrap section featured">
         <div className="row">
-          <SectionHeading eyebrow="Kitchen essentials" title="Featured spices" />
+          <SectionHeading eyebrow="Kitchen essentials" title="The Royal" accent="Collection" />
           <Link className="line" href="/products" prefetch={false}>
             View all →
           </Link>
@@ -96,23 +96,16 @@ export default function HomePage() {
         </div>
       </section>
 
-      <CatalogBrowser />
-
-      <section className="banner trade">
-        <div className="wrap">
-          <SectionHeading
-            eyebrow="For shops & restaurants"
-            title="Buying in"
-            accent="bulk?"
-          />
-          <p>
-            Mix whole spices, powders and dry chillies in one request. Choose
-            your pack quantities and ask for delivery pricing.
-          </p>
-          <Link className="cta" href="/bulk" prefetch={false}>
-            Request wholesale pricing <Icon name="arrow" />
-          </Link>
+      <section className="wrap section wholesale-note">
+        <div>
+          <small>For shops and restaurants</small>
+          <h2>From a single pouch<br/>to a <em>full case.</em></h2>
+          <p>Mix pack sizes and request a single price for your entire order, including delivery.</p>
+          <Link href="/bulk" prefetch={false} className="cta">Build a wholesale quote <Icon name="arrow" /></Link>
         </div>
+        <Link href="/bulk" prefetch={false} className="case-art" aria-label="See wholesale pack sizes">
+          {["guntur","teja","besan"].map((id) => <img key={id} src={"/images/"+id+"480.webp"} alt="" loading="lazy" />)}
+        </Link>
       </section>
 
       <section className="wrap section center" id="recipes">

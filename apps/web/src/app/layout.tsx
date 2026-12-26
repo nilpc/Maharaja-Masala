@@ -82,9 +82,7 @@ export default function RootLayout({
             Skip to main content
           </a>
           <div className="notice">
-            Pure Assam spices &amp; Maharaja Besan
-            <span>✦</span>
-            Packs from ₹10 to 10 kg · Cash on delivery quote workflow
+            Packed in Silchar, Assam <span aria-hidden="true">&#10022;</span> Approve your quote. Pay on delivery.
           </div>
           <Header />
           <main id="main" tabIndex={-1}>

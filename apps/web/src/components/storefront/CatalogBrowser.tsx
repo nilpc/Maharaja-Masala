@@ -28,11 +28,11 @@ export function CatalogBrowser({
       className={`wrap section center${standalone ? " page-head" : ""}`}
       id="products"
     >
-      <SectionHeading
+      {(!standalone || activeCategory) && <SectionHeading
         eyebrow="Shop Maharaja"
         title={activeCategory || "The spice collection"}
         level={standalone ? 1 : 2}
-      />
+      />}
 
       <div className="filters" role="navigation" aria-label="Product categories">
         <Link

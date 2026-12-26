@@ -18,7 +18,7 @@ export function RecipesClient() {
         <div className="wrap">
           <small>Recipe of the week · 35 min</small>
           <h1>
-            Golden <em className="italic">dal tadka.</em>
+            Every dish starts<br/>with <em>spice.</em>
           </h1>
           <p>
             Cumin, dried chilli and hot ghee. Three ingredients that bring a pot

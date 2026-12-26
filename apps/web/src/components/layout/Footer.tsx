@@ -48,7 +48,7 @@ export function Footer() {
         </div>
         <div className="fine row">
           <span>© {new Date().getFullYear()} Maharaja Masala · Star Food Udyog</span>
-          <span>Silchar, Assam · Cash on delivery quote workflow</span>
+          <span>Silchar, Assam · Approve your quote. Pay on delivery.</span>
         </div>
       </div>
     </footer>
