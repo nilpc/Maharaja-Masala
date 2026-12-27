@@ -973,7 +973,7 @@
     color: var(--gold);
   }
 
-  .journey p {
+  .journey .columns p {
     color: var(--cream);
   }
 
@@ -2424,10 +2424,10 @@ html { scroll-padding-top: 90px; }
 .section h2 em{color:var(--wine)}
 .cats{gap:4%;align-items:start}
 .cats a{font-family:var(--font-cg);font-size:clamp(21px,2.2vw,34px);line-height:1.1;letter-spacing:-.035em}
-.cats .circle{width:clamp(136px,16vw,260px);margin-bottom:24px;border-radius:52% 52% 4px 4px / 44% 44% 4px 4px;aspect-ratio:.84;outline:1px solid #ffeace88;outline-offset:-9px}
-.cats a:hover .circle{transform:translateY(-7px);outline-offset:-14px}
+.cats .circle{width:clamp(136px,16vw,260px);margin-bottom:24px;border-radius:52% 52% 4px 4px / 44% 44% 4px 4px;aspect-ratio:.84}
+.cats a:hover .circle{transform:translateY(-7px)}
 .card{border-bottom:none;background:var(--paper)}
-.card .photo{border-radius:6px;background:radial-gradient(ellipse at 50% 84%,#e9d3a94d,transparent 71%)}
+.card .photo{border-radius:6px}
 .card h2,.card h3{font-family:var(--font-cg);font-size:clamp(22px,2.15vw,35px);line-height:1.12;margin-top:18px}
 
 .royal-pantry + #products { padding-top: clamp(24px, 3vw, 46px); }

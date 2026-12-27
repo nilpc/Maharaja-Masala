@@ -131,7 +131,7 @@ export default function HomePage() {
 
       <section className="wrap section center" id="recipes">
         <SectionHeading eyebrow="From our kitchen" title="Cook with Maharaja" />
-        <HomeCarousel label="Cook with Maharaja" className="recipes">
+        <HomeCarousel label="Cook with Maharaja" className="recipes" continuous>
           {RECIPES.slice(0, 4).map((r, i) => (
             <Link key={r.id} href={`/recipes/${r.id + 1}`} prefetch={false}>
               <div

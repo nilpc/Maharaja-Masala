@@ -1046,6 +1046,28 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     }
   });
 
+  await t.test("mobile recipe carousel continues across a card boundary and pauses for keyboard focus", async () => {
+    await buyer.setViewport(390, 812, true);
+    await buyer.goto(origin + "/#recipes");
+    await buyer.waitFor('document.querySelector("#recipes .home-carousel[data-in-view=true] .carousel-track")');
+    await buyer.eval('document.querySelector("#recipes .carousel-window").scrollIntoView({ block: "center", behavior: "instant" })');
+    const title = 'document.querySelector("#recipes h3").textContent';
+    const initial = await buyer.eval(title);
+    await buyer.waitFor(title + ' !== ' + JSON.stringify(initial), 12000);
+    await buyer.waitFor('document.querySelector("#recipes .carousel-track").getBoundingClientRect().left < 0');
+    const aligned = await buyer.eval(`(async () => {
+      const frame = document.querySelector("#recipes .carousel-window");
+      const link = frame.querySelector("a");
+      link.focus({ preventScroll: true });
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const box = link.getBoundingClientRect();
+      return box.left >= frame.getBoundingClientRect().left - 1 &&
+        box.right <= frame.getBoundingClientRect().right + 1 &&
+        !!document.querySelector('#recipes [aria-label="Play slideshow"]');
+    })()`);
+    assert.ok(aligned);
+  });
+
   assert.deepEqual(errors, []);
   assert.deepEqual(badResponses, []);
 });
