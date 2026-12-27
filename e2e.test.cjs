@@ -1068,6 +1068,38 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     assert.ok(aligned);
   });
 
+  await t.test("desktop carousels advance without layout shifts", async () => {
+    await buyer.setViewport(1366, 800);
+    await buyer.goto(origin + "/");
+    for (const section of [".featured", "#recipes"]) {
+      const selector = JSON.stringify(section + " .carousel-window");
+      await buyer.waitFor("document.querySelector(" + selector + ")");
+      await buyer.eval(`document.querySelector(${selector}).scrollIntoView({block:"center", behavior:"instant"})`);
+      await buyer.waitFor(`document.querySelector(${selector}).parentElement.dataset.inView === "true"`);
+      const result = await buyer.eval(`(async () => {
+        const frame = document.querySelector(${selector});
+        const first = frame.querySelector("h3");
+        let shifts = 0;
+        const observer = new PerformanceObserver(list => {
+          for (const entry of list.getEntries()) {
+            if (!entry.hadRecentInput && entry.sources.some(source => frame.contains(source.node))) {
+              shifts += entry.value;
+            }
+          }
+        });
+        observer.observe({type: "layout-shift"});
+        const deadline = performance.now() + 12000;
+        while (frame.querySelector("h3") === first && performance.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+        await new Promise(resolve => setTimeout(resolve, 200));
+        observer.disconnect();
+        return {advanced: frame.querySelector("h3") !== first, shifts};
+      })()`);
+      assert.deepEqual(result, { advanced: true, shifts: 0 }, section);
+    }
+  });
+
   assert.deepEqual(errors, []);
   assert.deepEqual(badResponses, []);
 });

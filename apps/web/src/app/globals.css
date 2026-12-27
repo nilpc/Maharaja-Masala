@@ -2601,11 +2601,14 @@ html { scroll-padding-top: 90px; }
 .carousel-track {
   --cards: 3;
   --card-gap: clamp(16px, 2.3vw, 34px);
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(var(--cards), minmax(0, 1fr));
   gap: var(--card-gap);
 }
+/* Keep layout coordinates fixed as cards cycle through the visual slots. */
 .carousel-item {
-  flex: 0 0 calc((100% + var(--card-gap)) / var(--cards) - var(--card-gap));
+  grid-area: 1 / 1;
+  transform: translateX(calc(var(--slot) * (100% + var(--card-gap))));
   min-width: 0;
 }
 .carousel-item > .card { height: 100%; padding-bottom: 8px; }

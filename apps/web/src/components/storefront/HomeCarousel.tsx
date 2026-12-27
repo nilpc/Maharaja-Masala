@@ -1,8 +1,11 @@
 "use client";
 
-import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Icon } from "@/components/ui/Icons";
+
+const shifted = { transform: "translateX(calc((-100% - var(--card-gap)) / var(--cards)))" };
+const resting = { transform: "translateX(0)" };
 
 export function HomeCarousel({ label, children, continuous = false, className = "" }: {
   label: string;
@@ -68,10 +71,6 @@ export function HomeCarousel({ label, children, continuous = false, className = 
     const rotate = () => setFirst((i) => (i + direction + count) % count);
     if (reduced) return rotate();
 
-    // For rightward travel, put the incoming card just off the left edge.
-    const step = row.children[1].getBoundingClientRect().left - row.children[0].getBoundingClientRect().left;
-    const shifted = { transform: `translateX(-${step}px)` };
-    const resting = { transform: "translateX(0)" };
     // When interrupted, settle to the adjacent boundary from the current offset.
     const drift = glide.current;
     const partial = drift && Number(drift.currentTime) > 0;
@@ -108,10 +107,7 @@ export function HomeCarousel({ label, children, continuous = false, className = 
     const row = track.current!;
     // Recycle one real card per step, keeping the same clock across the seam.
     const duration = 6500;
-    const animation = row.animate([
-      { transform: "translateX(0)" },
-      { transform: "translateX(calc((-100% - var(--card-gap)) / var(--cards)))" },
-    ], { duration, easing: "linear", fill: "both" });
+    const animation = row.animate([resting, shifted], { duration, easing: "linear", fill: "both" });
     glide.current = animation;
     animation.onfinish = () => {
       const start = Number(animation.startTime);
@@ -183,7 +179,12 @@ export function HomeCarousel({ label, children, continuous = false, className = 
           {items.map((_, slot) => {
             const index = (first + slot) % count;
             return (
-              <div key={index} className="carousel-item" inert={slot >= visible && !(continuous && !keyboardFocus && !reduced && inView && slot === visible)}>
+              <div
+                key={index}
+                className="carousel-item"
+                style={{ "--slot": slot } as CSSProperties}
+                inert={slot >= visible && !(continuous && !keyboardFocus && !reduced && inView && slot === visible)}
+              >
                 {items[index]}
               </div>
             );

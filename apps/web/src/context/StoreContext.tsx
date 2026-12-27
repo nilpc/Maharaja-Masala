@@ -94,7 +94,9 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 function readStorage(): LocalState {
   if (typeof window === "undefined") return DEFAULT_LOCAL;
   try {
-    const raw = JSON.parse(window.localStorage.getItem("mmStore2") || "{}");
+    const stored = window.localStorage.getItem("mmStore2");
+    if (!stored) return DEFAULT_LOCAL;
+    const raw = JSON.parse(stored);
     return {
       cart: raw.cart && typeof raw.cart === "object" ? raw.cart : {},
       saved: Array.isArray(raw.saved) ? raw.saved : [],
@@ -176,12 +178,14 @@ export function StoreProvider({
         if (Array.isArray(list) && list.length > 0) {
           setProducts(list);
           writeLocal((prev) => {
+            const entries = Object.entries(prev.cart);
+            if (!entries.length) return prev;
             const validIds = new Set(list.map((p) => p.id));
             const nextCart: Record<string, number> = {};
-            for (const [k, v] of Object.entries(prev.cart)) {
+            for (const [k, v] of entries) {
               if (validIds.has(k) && v > 0) nextCart[k] = v;
             }
-            if (Object.keys(nextCart).length === Object.keys(prev.cart).length) return prev;
+            if (Object.keys(nextCart).length === entries.length) return prev;
             return { ...prev, cart: nextCart };
           });
         }
