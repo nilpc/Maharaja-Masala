@@ -5,8 +5,10 @@ import { usePathname } from "next/navigation";
 import { formatDateIN } from "@maharaja/shared";
 import { useStore } from "@/context/StoreContext";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { BagDrawer } from "./BagDrawer";
-import { SearchModal } from "./SearchModal";
+import dynamic from "next/dynamic";
+
+const BagDrawer = dynamic(() => import("./BagDrawer").then(m => m.BagDrawer));
+const SearchModal = dynamic(() => import("./SearchModal").then(m => m.SearchModal));
 
 const SUMMARY_PATHS = new Set([
   "/",
@@ -20,6 +22,8 @@ const SUMMARY_PATHS = new Set([
 export function GlobalDialogs() {
   const pathname = usePathname();
   const {
+    bagOpen,
+    searchOpen,
     cartCount,
     setBagOpen,
     confirmReq,
@@ -31,6 +35,12 @@ export function GlobalDialogs() {
     toast,
     showToast,
   } = useStore();
+
+  // Keep native dialog focus restoration and search state after the first open.
+  const [bagReady, setBagReady] = useState(false);
+  const [searchReady, setSearchReady] = useState(false);
+  if (bagOpen && !bagReady) setBagReady(true);
+  if (searchOpen && !searchReady) setSearchReady(true);
 
   const handoverRef = useRef<HTMLDialogElement>(null);
   const zoomRef = useRef<HTMLDialogElement>(null);
@@ -73,8 +83,8 @@ export function GlobalDialogs() {
 
   return (
     <>
-      <BagDrawer />
-      <SearchModal />
+      {bagReady && <BagDrawer />}
+      {searchReady && <SearchModal />}
 
       <ConfirmDialog
         open={Boolean(confirmReq)}

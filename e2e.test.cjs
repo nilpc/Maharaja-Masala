@@ -942,7 +942,8 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
         const posters = await page.eval(
           'performance.getEntriesByType("resource").map(r => new URL(r.name).pathname).filter(p => /motion-poster|mob-cover/.test(p))',
         );
-        assert.deepEqual(posters, ["/images/mob-cover.webp"]);
+        assert.equal(posters.length, 1);
+        assert.match(posters[0], /^\/media\/mob-cover\.[a-f0-9]+\.avif$/);
       }
       const bannerIssues = await page.eval(`(async () => {
         const issues = [];

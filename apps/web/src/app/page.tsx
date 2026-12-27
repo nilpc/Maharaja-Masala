@@ -19,8 +19,8 @@ export default function HomePage() {
 
   return (
     <>
-      <link rel="preload" as="image" href="/images/mob-cover.webp?v=4" media="(max-width: 760px)" fetchPriority="high" />
-      <link rel="preload" as="image" href="/images/motion-poster.webp?v=4" media="(width > 760px)" fetchPriority="high" />
+      <link rel="preload" as="image" type="image/avif" href="/media/mob-cover.1ca1114635.avif" media="(max-width: 760px)" fetchPriority="high" />
+      <link rel="preload" as="image" type="image/avif" href="/media/motion-poster.8187b875f1.avif" media="(width > 760px)" fetchPriority="high" />
       <HeroFilm />
 
       <div className="wrap benefits">
@@ -85,6 +85,7 @@ export default function HomePage() {
       <section className="banner valley with-photo">
         <picture>
           <source type="image/avif" media="(max-width: 1200px)" srcSet="/media/valley-1200.dc957438a1.avif" />
+          <source type="image/avif" srcSet="/media/valley.9ee3502709.avif" />
           <img className="banner-photo" src="/images/valley.webp" alt="" loading="lazy" decoding="async" />
         </picture>
         <div className="wrap">
@@ -114,6 +115,7 @@ export default function HomePage() {
         </div>
         <picture className="case-art">
           <source type="image/avif" media="(max-width: 512px) and (max-resolution: 1.25dppx)" srcSet="/media/trade-kitchen-512.40a43e2e07.avif" />
+          <source type="image/avif" srcSet="/media/trade-kitchen-768.6688fcc2bb.avif 768w, /media/trade-kitchen.6c8819e545.avif 1536w" sizes="auto, (max-width: 760px) 100vw, 50vw" />
           <img
             src="/images/trade-kitchen.webp"
             srcSet="/images/trade-kitchen-768.webp 768w, /images/trade-kitchen.webp 1536w"
@@ -133,11 +135,8 @@ export default function HomePage() {
           {RECIPES.slice(0, 4).map((r, i) => (
             <Link key={r.id} href={`/recipes/${r.id + 1}`} prefetch={false}>
               <div
-                className="food"
-                style={i < 3
-                  ? { ["--pos" as string]: `${i * 50}%` }
-                  : { background: `url(/images/plate${r.id}-512.webp) center / cover` }
-                }
+                className={i < 3 ? "food" : "food plate"}
+                style={{ ["--pos" as string]: i * 50 + "%" }}
               />
               <h3>{r.name}</h3>
               <span>{r.minutes} min · View recipe →</span>
@@ -149,6 +148,7 @@ export default function HomePage() {
       <section className="banner kitchen with-photo">
         <picture>
           <source type="image/avif" media="(max-width: 1200px)" srcSet="/media/dal-1200.053c085d92.avif" />
+          <source type="image/avif" srcSet="/media/dal.27ba3a14d1.avif" />
           <img className="banner-photo" src="/images/dal.webp" alt="" loading="lazy" decoding="async" />
         </picture>
         <div className="wrap">

@@ -1869,3 +1869,24 @@ test("guest phone order auto-creates saved account and supports hybrid seller ca
 
 
 
+
+test("film playback, seeking and range validation on static assets", async () => {
+  const { filmResponse } = await import("./apps/web/film-range.mjs");
+  const asset = () => new Response("0123456789", { headers: { "Content-Length": "10" } });
+  const get = (range, extra = {}) => filmResponse(new Request("https://example.org/", {
+    headers: { Range: range, ...extra },
+  }), asset());
+  for (const [range, expected, bounds] of [
+    ["0-", "0123456789", "0-9"], ["2-4", "234", "2-4"],
+    ["-2", "89", "8-9"], ["8-20", "89", "8-9"],
+  ]) {
+    const response = await get("bytes=" + range);
+    assert.equal(response.status, 206);
+    assert.equal(response.headers.get("Content-Range"), "bytes " + bounds + "/10");
+    assert.equal(response.headers.get("Content-Length"), String(expected.length));
+    assert.equal(await response.text(), expected);
+  }
+  assert.equal((await get("bytes=10-")).status, 416);
+  assert.equal((await get("bytes=0-2,4-5")).status, 200);
+  assert.equal((await get("bytes=0-2", { "If-Range": "stale" })).status, 200);
+});

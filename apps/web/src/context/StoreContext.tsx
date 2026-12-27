@@ -130,6 +130,7 @@ export function StoreProvider({
   const writeLocal = useCallback((updater: (prev: LocalState) => LocalState) => {
     setLocal((prev) => {
       const next = updater(prev);
+      if (next === prev) return prev;
       try {
         window.localStorage.setItem("mmStore2", JSON.stringify(next));
       } catch {}
@@ -180,6 +181,7 @@ export function StoreProvider({
             for (const [k, v] of Object.entries(prev.cart)) {
               if (validIds.has(k) && v > 0) nextCart[k] = v;
             }
+            if (Object.keys(nextCart).length === Object.keys(prev.cart).length) return prev;
             return { ...prev, cart: nextCart };
           });
         }

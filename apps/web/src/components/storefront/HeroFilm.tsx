@@ -27,7 +27,13 @@ export function HeroFilm() {
   const disposedRef = useRef(false);
   const [scene, setScene] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [fills, setFills] = useState([0, 0, 0]);
+  const bars = useRef<(HTMLElement | null)[]>([]);
+  const updateBars = (progress: number) => {
+    bars.current.forEach((bar, i) => {
+      const fill = String(Math.min(1, Math.max(0, progress - i)));
+      if (bar && bar.style.getPropertyValue("--fill") !== fill) bar.style.setProperty("--fill", fill);
+    });
+  }
   const [showPoster, setShowPoster] = useState(true);
 
   useEffect(() => {
@@ -72,11 +78,7 @@ export function HeroFilm() {
       const t = v.currentTime;
       const idx = Math.min(2, Math.floor(t / 6));
       setScene(idx);
-      setFills([
-        Math.min(1, Math.max(0, t / 6)),
-        Math.min(1, Math.max(0, t / 6 - 1)),
-        Math.min(1, Math.max(0, t / 6 - 2)),
-      ]);
+      updateBars(t / 6);
     };
     const onPlay = () => setPlaying(true);
     const onPause = () => setPlaying(false);
@@ -289,11 +291,7 @@ export function HeroFilm() {
     const target = idx * 6 + 0.65;
     pendingSeekRef.current = target;
     setScene(idx);
-    setFills([
-      idx > 0 ? 1 : 0.12,
-      idx > 1 ? 1 : idx === 1 ? 0.12 : 0,
-      idx === 2 ? 0.12 : 0,
-    ]);
+    updateBars(idx + 0.12);
     performSeek(v, target, seq);
   };
 
@@ -344,7 +342,7 @@ export function HeroFilm() {
                 onClick={() => jumpScene(i)}
               >
                 <span className="scene-name"><b>0{i+1}</b> {SCENE_LABELS[i]}</span>
-                <i style={{ ["--fill" as string]: fills[i] }} />
+                <i ref={(el) => { bars.current[i] = el; }} />
               </button>
             ))}
           </div>

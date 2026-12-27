@@ -24,22 +24,31 @@ export function HomeCarousel({ label, children, className = "" }: {
   useEffect(() => {
     const row = track.current!;
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
+    const phone = matchMedia("(max-width: 579px)");
+    const tablet = matchMedia("(max-width: 1100px)");
     const resize = () => {
       motion.current?.finish();
-      setVisible(Number(getComputedStyle(row).getPropertyValue("--cards")));
+      setVisible(phone.matches ? 1 : tablet.matches ? 2 : 3);
       setReduced(preference.matches);
     };
-    resize();
     const size = new ResizeObserver(resize);
     size.observe(row);
     const observer = new IntersectionObserver(([entry]) => {
       setInView(entry.intersectionRatio >= 0.25);
     }, { threshold: 0.25 });
     observer.observe(row);
+    // Fetch the recipe backgrounds shortly before they enter the viewport.
+    const nearby = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      row.dataset.near = "";
+      nearby.disconnect();
+    }, { rootMargin: "600px 0px" });
+    if (row.classList.contains("recipes")) nearby.observe(row);
     preference.addEventListener("change", resize);
     return () => {
       size.disconnect();
       observer.disconnect();
+      nearby.disconnect();
       preference.removeEventListener("change", resize);
       motion.current?.cancel();
     };
