@@ -1,10 +1,17 @@
+// The Assets binding can omit Content-Length on streams. CI checks these
+// lengths against the bundled files so playback can start without buffering.
+export const filmSizes = new Map([
+  ["/images/spices-mobile.mp4", 2332184],
+  ["/images/spices-film.mp4", 4604841],
+]);
+
 // Static Assets can ignore Range. Preserve native partial responses when available.
 export async function filmResponse(request, asset) {
   if (asset.status !== 200 || request.method !== "GET") return asset;
   const range = /^bytes=(\d*)-(\d*)$/i.exec(request.headers.get("Range") ?? "");
-  const size = Number(asset.headers.get("Content-Length"));
+  const size = Number(asset.headers.get("Content-Length")) || filmSizes.get(new URL(request.url).pathname);
   const validator = request.headers.get("If-Range");
-  if (!range || !(range[1] || range[2]) || !size || asset.headers.has("Content-Encoding") ||
+  if (!range || !(range[1] || range[2]) || !size || !["identity", null].includes(asset.headers.get("Content-Encoding")) ||
       (validator && validator !== asset.headers.get("ETag") && validator !== asset.headers.get("Last-Modified"))) {
     return asset;
   }

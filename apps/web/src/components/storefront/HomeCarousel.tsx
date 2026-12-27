@@ -31,7 +31,10 @@ export function HomeCarousel({ label, children, className = "" }: {
       setVisible(phone.matches ? 1 : tablet.matches ? 2 : 3);
       setReduced(preference.matches);
     };
-    const size = new ResizeObserver(resize);
+    // Offscreen rows may skip layout, but focusability must still match the viewport.
+    resize();
+    const queries = [phone, tablet, preference];
+    const size = new ResizeObserver(() => motion.current?.finish());
     size.observe(row);
     const observer = new IntersectionObserver(([entry]) => {
       setInView(entry.intersectionRatio >= 0.25);
@@ -44,12 +47,12 @@ export function HomeCarousel({ label, children, className = "" }: {
       nearby.disconnect();
     }, { rootMargin: "600px 0px" });
     if (row.classList.contains("recipes")) nearby.observe(row);
-    preference.addEventListener("change", resize);
+    queries.forEach(query => query.addEventListener("change", resize));
     return () => {
       size.disconnect();
       observer.disconnect();
       nearby.disconnect();
-      preference.removeEventListener("change", resize);
+      queries.forEach(query => query.removeEventListener("change", resize));
       motion.current?.cancel();
     };
   }, []);

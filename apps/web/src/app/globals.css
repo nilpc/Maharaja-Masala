@@ -2667,3 +2667,16 @@ html { scroll-padding-top: 90px; }
   .carousel-item .card .step { width: 42%; }
   .carousel-item .card .add { flex: 1; padding-inline: 6px; }
 }
+
+/* Let the browser lay out distant home sections as they approach the screen.
+   Remember their measured height when the visitor scrolls back up. */
+@media screen and (max-width: 760px) {
+  #main > .hero ~ section,
+  #main:has(> .hero) + .site-footer {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 520px;
+  }
+  #main > .hero ~ .featured { contain-intrinsic-block-size: auto 730px; }
+  #main > .hero ~ .wholesale-banner { contain-intrinsic-block-size: auto 600px; }
+  #main > .hero ~ .faq { contain-intrinsic-block-size: auto 390px; }
+}

@@ -1871,7 +1871,15 @@ test("guest phone order auto-creates saved account and supports hybrid seller ca
 
 
 test("film playback, seeking and range validation on static assets", async () => {
-  const { filmResponse } = await import("./apps/web/film-range.mjs");
+  const { filmResponse, filmSizes } = await import("./apps/web/film-range.mjs");
+  for (const [path, size] of filmSizes) {
+    const bytes = require("node:fs").readFileSync(__dirname + "/apps/web/public" + path);
+    assert.equal(bytes.length, size, "Update filmSizes for " + path);
+    const request = new Request("https://example.org" + path, { headers: { Range: "bytes=1-127" } });
+    const partial = await filmResponse(request, new Response(bytes));
+    assert.equal(partial.status, 206);
+    assert.deepEqual(Buffer.from(await partial.arrayBuffer()), bytes.subarray(1, 128));
+  }
   const asset = () => new Response("0123456789", { headers: { "Content-Length": "10" } });
   const get = (range, extra = {}) => filmResponse(new Request("https://example.org/", {
     headers: { Range: range, ...extra },
