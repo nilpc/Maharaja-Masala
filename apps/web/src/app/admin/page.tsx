@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function AdminPage() {
   return (
-    <Suspense fallback={<div className="wrap section page">Loading console…</div>}>
+    <Suspense fallback={<div className="wrap section page">Checking your session…</div>}>
       <AdminClient />
     </Suspense>
   );

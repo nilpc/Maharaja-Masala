@@ -2222,22 +2222,6 @@
   .card .step {
     width: 100%;
   }
-  .featured .grid,
-  .recipes {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    gap: 18px;
-    padding-bottom: 12px;
-  }
-  .featured .card,
-  .recipes > a {
-    flex: 0 0 74%;
-    scroll-snap-align: start;
-  }
-  .featured .photo {
-    height: 54vw;
-  }
   .filters {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -2580,8 +2564,6 @@ html { scroll-padding-top: 90px; }
 
 @media (min-width:600px) and (max-width:760px){
   .cats{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .featured .card,.recipes > a{flex-basis:44%}
-  .featured .photo{height:36vw}
 }
 
 @media(max-width:360px){
@@ -2591,4 +2573,82 @@ html { scroll-padding-top: 90px; }
   .benefits svg{width:21px;flex-shrink:0}
   .card h2,.card h3{font-size:19px}
   .hero .cta{padding-inline:14px}
+}
+
+/* A full set of cards fits the window at every breakpoint. */
+.home-carousel { margin-top: 28px; }
+.carousel-window {
+  overflow: clip;
+  overflow-clip-margin: 2px;
+  touch-action: pan-y pinch-zoom;
+  padding-block: 8px;
+}
+.carousel-track {
+  --cards: 3;
+  --card-gap: clamp(16px, 2.3vw, 34px);
+  display: flex;
+  gap: var(--card-gap);
+}
+.carousel-item {
+  flex: 0 0 calc((100% + var(--card-gap)) / var(--cards) - var(--card-gap));
+  min-width: 0;
+}
+.carousel-item > .card { height: 100%; padding-bottom: 8px; }
+.carousel-item > a { display: block; }
+.carousel-nav {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--wine);
+}
+.carousel-nav span {
+  min-width: 66px;
+  text-align: center;
+  font: 600 13px var(--font-dm);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .08em;
+}
+.carousel-nav button {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--edge);
+  width: 44px;
+  height: 44px;
+  color: inherit;
+}
+.carousel-nav button:first-child svg { transform: rotate(90deg); }
+.carousel-nav button:nth-child(3) svg { transform: rotate(-90deg); }
+.carousel-nav button:nth-child(4) svg { width: 16px; fill: currentColor; stroke: none; }
+@media (hover: hover) {
+  .carousel-nav button:hover { color: var(--paper); background: var(--wine); }
+}
+@media (max-width: 1100px) {
+  .carousel-track { --cards: 2; }
+  /* The header bag stays available while the floating shortcut would cover the controls. */
+  body:has(.home-carousel[data-in-view="true"]) #bagSummary { display: none; }
+  .featured .photo { height: clamp(186px, 33vw, 288px); }
+  .carousel-item .card .buy { flex-direction: column; }
+  .carousel-item .card :is(.step,.add) { width: 100%; }
+}
+@media (max-width: 579px) {
+  .carousel-track { --cards: 1; }
+  .home-carousel { margin: 16px auto 0; max-width: 380px; }
+  .featured .photo { height: clamp(168px, 53vw, 232px); }
+  .carousel-item .card .buy { margin-top: 12px; }
+  .recipes .food { aspect-ratio: 1.16; }
+}
+
+@media (max-height: 620px) and (max-width: 1100px) {
+  .featured .photo { height: clamp(142px, 27vh, 180px); }
+  .carousel-item .card .buy { margin-top: 10px; }
+  .carousel-nav { margin-top: 2px; }
+  .recipes .food { aspect-ratio: 1.22; }
+}
+@media (max-height: 620px) and (min-width: 580px) and (max-width: 1100px) {
+  .carousel-item .card .buy { flex-direction: row; }
+  .carousel-item .card .step { width: 42%; }
+  .carousel-item .card .add { flex: 1; padding-inline: 6px; }
 }

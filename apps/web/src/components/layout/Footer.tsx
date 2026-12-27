@@ -34,8 +34,6 @@ export function Footer() {
             <Link href="/bulk" prefetch={false}>Wholesale orders</Link>
             <Link href="/contact?topic=distributor" prefetch={false}>Become a distributor</Link>
             <Link href="/account" prefetch={false}>Track orders</Link>
-            <Link href="/admin" prefetch={false}>Seller console</Link>
-            <Link href="/deliveries" prefetch={false}>Partner deliveries</Link>
           </div>
           <div>
             <strong>Support</strong>

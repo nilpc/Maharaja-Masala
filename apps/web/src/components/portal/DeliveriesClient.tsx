@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import {
   FAIL_REASONS,
   formatDeliveryDates,
@@ -13,7 +12,7 @@ import {
 import { useStore } from "@/context/StoreContext";
 import { apiFetch, apiPaged } from "@/lib/api";
 import { SectionHeading } from "@/components/ui/SectionHeading";
-import { AuthBox } from "./AuthBox";
+import { AccountRequired } from "./AccountRequired";
 
 export function DeliveriesClient() {
   const { session, requestConfirm, showToast } = useStore();
@@ -76,37 +75,7 @@ export function DeliveriesClient() {
     }
   };
 
-  if (session === null) {
-    return (
-      <section className="wrap section page">
-        <SectionHeading eyebrow="Partner console" title="Assigned deliveries" level={1} />
-        <p role="status" style={{ color: "var(--muted)" }}>
-          Checking your session…
-        </p>
-      </section>
-    );
-  }
-
-  if (!session.user) {
-    return (
-      <section className="wrap section page">
-        <SectionHeading eyebrow="Partner console" title="Assigned deliveries" level={1} />
-        <AuthBox />
-      </section>
-    );
-  }
-
-  if (!session.user.deliveryPartner) {
-    return (
-      <section className="wrap section page">
-        <SectionHeading eyebrow="Restricted" title="Delivery partner access required" level={1} />
-        <p>Ask the seller to approve your Google account from the Delivery team page.</p>
-        <Link className="line" href="/account">
-          Back to account
-        </Link>
-      </section>
-    );
-  }
+  if (!session?.user?.deliveryPartner) return <AccountRequired />;
 
   return (
     <section className="wrap section page">

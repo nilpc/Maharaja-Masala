@@ -5,6 +5,7 @@ import {
   SEED_PRODUCTS,
   groupedProducts,
 } from "@maharaja/shared";
+import { HomeCarousel } from "@/components/storefront/HomeCarousel";
 import { HeroFilm } from "@/components/storefront/HeroFilm";
 import { ProductCard } from "@/components/storefront/ProductCard";
 
@@ -13,7 +14,7 @@ import { Icon } from "@/components/ui/Icons";
 
 export default function HomePage() {
   const products = SEED_PRODUCTS;
-  const featured = groupedProducts(products.filter((p) => p.featured));
+  const featured = groupedProducts(products.filter((p) => p.featured || p.id === "besan"));
   const groupedCount = groupedProducts(products).length;
 
   return (
@@ -74,11 +75,11 @@ export default function HomePage() {
             View all →
           </Link>
         </div>
-        <div className="grid">
+        <HomeCarousel label="The Royal Collection">
           {featured.map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}
-        </div>
+        </HomeCarousel>
       </section>
 
       <section className="banner valley with-photo">
@@ -128,18 +129,21 @@ export default function HomePage() {
 
       <section className="wrap section center" id="recipes">
         <SectionHeading eyebrow="From our kitchen" title="Cook with Maharaja" />
-        <div className="grid recipes">
-          {RECIPES.slice(0, 3).map((r, i) => (
+        <HomeCarousel label="Cook with Maharaja" className="recipes">
+          {RECIPES.slice(0, 4).map((r, i) => (
             <Link key={r.id} href={`/recipes/${r.id + 1}`} prefetch={false}>
               <div
                 className="food"
-                style={{ ["--pos" as string]: `${i * 50}%` }}
+                style={i < 3
+                  ? { ["--pos" as string]: `${i * 50}%` }
+                  : { background: `url(/images/plate${r.id}-512.webp) center / cover` }
+                }
               />
               <h3>{r.name}</h3>
               <span>{r.minutes} min · View recipe →</span>
             </Link>
           ))}
-        </div>
+        </HomeCarousel>
       </section>
 
       <section className="banner kitchen with-photo">

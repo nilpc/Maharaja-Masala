@@ -582,9 +582,29 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
   const tomorrow = addDays(today, 1);
   let orderId;
 
+  const dashboardLinks = (page) => page.eval(
+    `Array.from(document.querySelectorAll('a[href="/admin"],a[href="/delivery-team"],a[href="/deliveries"]'), a => a.pathname)`,
+  );
+
+  await t.test("public footer and signed-out routes hide dashboard navigation", async () => {
+    for (const path of ["/admin", "/delivery-team", "/deliveries"]) {
+      await buyer.goto(origin + path);
+      await buyer.waitFor('document.querySelector("main h1")?.textContent.includes("Sign in to continue")');
+      assert.deepEqual(await dashboardLinks(buyer), []);
+      assert.doesNotMatch(await buyer.text(), /seller console|partner console|partner deliveries/i);
+    }
+  });
+
   await t.test("seller opens overview without PIN settings and approves delivery partner", async () => {
     await signInGoogle(seller, "seller@gmail.com", "seller-sub");
     await signInGoogle(partner, "partner@gmail.com", "partner-sub");
+
+    await seller.goto(origin + "/account");
+    await seller.waitFor(`document.querySelector('main a[href="/admin"]')`);
+    assert.deepEqual(await dashboardLinks(seller), ["/admin", "/delivery-team"]);
+    await partner.goto(origin + "/deliveries");
+    await partner.waitFor('document.querySelector("main h1")?.textContent.includes("Page unavailable")');
+    assert.deepEqual(await dashboardLinks(partner), []);
 
     await seller.goto(origin + "/admin?view=settings");
     await seller.waitFor('document.querySelector(".sales-heading")');
@@ -600,6 +620,18 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     await seller.waitFor(
       `document.querySelector(".delivery-team-list")?.textContent.includes("Barak Dispatch")`,
     );
+  });
+
+  await t.test("approved partners only see their delivery dashboard", async () => {
+    await partner.goto(origin + "/account");
+    await partner.waitFor(`document.querySelector('main a[href="/deliveries"]')`);
+    assert.deepEqual(await dashboardLinks(partner), ["/deliveries"]);
+    for (const path of ["/admin", "/delivery-team"]) {
+      await partner.goto(origin + path);
+      await partner.waitFor('document.querySelector("main h1")?.textContent.includes("Page unavailable")');
+    }
+    await seller.goto(origin + "/deliveries");
+    await seller.waitFor('document.querySelector("main h1")?.textContent.includes("Page unavailable")');
   });
 
   await t.test("buyer browses storefront, sees no delivery checker and adds to bag", async () => {
@@ -699,6 +731,7 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
     await buyer.waitFor(
       `location.pathname === "/account" && document.querySelector("details.work-item[open]")`,
     );
+    assert.deepEqual(await dashboardLinks(buyer), []);
     const orderText = await buyer.text("details.work-item[open]");
     assert.match(orderText, /Received/);
     assert.match(orderText, /Guntur Chilli Powder/);
@@ -928,10 +961,21 @@ test("Phase 8A browser E2E: storefront, OTP checkout, quote, manual COD handover
       })()`);
       assert.deepEqual(bannerIssues, [], route + " missing banner image or destination");
       for (const [width, height] of [
-        [320, 568], [360, 800], [390, 844], [430, 932], [600, 960], [744, 1133],
+        [320, 568], [360, 800], [390, 844], [430, 932], [600, 960], [639, 541], [744, 1133],
         [768, 1024], [820, 1180], [912, 1368], [1024, 768], [1180, 820], [1366, 1024],
       ]) {
         await page.setViewport(width, height, true);
+        if (route === "/") {
+          const columns = width < 580 ? 1 : width <= 1100 ? 2 : 3;
+          await page.waitFor(`[...document.querySelectorAll(".carousel-window")].filter(win => {
+            const bounds = win.getBoundingClientRect();
+            const cards = [...win.querySelectorAll(".carousel-item:not([inert])")];
+            return cards.length === ${columns} && cards.every(card => {
+              const box = card.getBoundingClientRect();
+              return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
+            });
+          }).length === 2`);
+        }
         const result = await page.eval(`(() => {
           const art = document.querySelector(".case-art");
           const bounds = art?.getBoundingClientRect();

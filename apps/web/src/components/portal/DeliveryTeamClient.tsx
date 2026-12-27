@@ -10,7 +10,7 @@ import {
 import { useStore } from "@/context/StoreContext";
 import { apiFetch } from "@/lib/api";
 import { SectionHeading } from "@/components/ui/SectionHeading";
-import { AuthBox } from "./AuthBox";
+import { AccountRequired } from "./AccountRequired";
 
 export function DeliveryTeamClient() {
   const { session, showToast } = useStore();
@@ -40,37 +40,7 @@ export function DeliveryTeamClient() {
     void load();
   }, [load]);
 
-  if (session === null) {
-    return (
-      <section className="wrap section page">
-        <SectionHeading eyebrow="Seller console" title="Delivery team" level={1} />
-        <p role="status" style={{ color: "var(--muted)" }}>
-          Checking your session…
-        </p>
-      </section>
-    );
-  }
-
-  if (!session.user) {
-    return (
-      <section className="wrap section page">
-        <SectionHeading eyebrow="Seller console" title="Delivery team" level={1} />
-        <AuthBox />
-      </section>
-    );
-  }
-
-  if (!session.user.seller) {
-    return (
-      <section className="wrap section page">
-        <SectionHeading eyebrow="Restricted" title="Seller access required" level={1} />
-        <p>Sign in with the seller Google account to manage delivery partners.</p>
-        <Link className="line" href="/account">
-          Back to account
-        </Link>
-      </section>
-    );
-  }
+  if (!session?.user?.seller) return <AccountRequired />;
 
   const savePartner = async (e: React.FormEvent) => {
     e.preventDefault();

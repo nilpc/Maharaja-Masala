@@ -68,6 +68,10 @@ test("cf-api full D1-only (+ optional R2) + COD + PDF/XLSX + Cron integration", 
   const seller = new Client();
   const partner = new Client();
 
+  for (const path of ["/api/seller/orders", "/api/partner/deliveries"]) {
+    assert.equal((await anon.json("GET", path)).status, 401);
+  }
+
   // 1. Health check (D1 bound, R2 optional/disabled by default)
   let r2Enabled = false;
   {
@@ -171,6 +175,10 @@ test("cf-api full D1-only (+ optional R2) + COD + PDF/XLSX + Cron integration", 
       credential: "dev:seller-sub-1:seller@maharaja.test",
     });
     assert.equal(login.status, 200);
+
+    assert.equal((await buyer.json("GET", "/api/seller/orders")).status, 403);
+    assert.equal((await buyer.json("GET", "/api/partner/deliveries")).status, 403);
+    assert.equal((await seller.json("GET", "/api/partner/deliveries")).status, 403);
 
     const ov = await seller.json("GET", "/api/seller/overview");
     assert.equal(ov.status, 200);
@@ -279,6 +287,7 @@ test("cf-api full D1-only (+ optional R2) + COD + PDF/XLSX + Cron integration", 
       credential: "dev:partner-sub-1:partner@maharaja.test",
     });
     assert.equal(pLogin.status, 200);
+    assert.equal((await partner.json("GET", "/api/partner/deliveries")).status, 403);
 
     const onboard = await seller.json("POST", "/api/seller/delivery-partners", {
       email: "partner@maharaja.test",
@@ -287,6 +296,8 @@ test("cf-api full D1-only (+ optional R2) + COD + PDF/XLSX + Cron integration", 
     });
     assert.equal(onboard.status, 200, JSON.stringify(onboard.data));
     const partnerAccount = onboard.data.id;
+    assert.equal((await partner.json("GET", "/api/partner/deliveries")).status, 200);
+    assert.equal((await partner.json("GET", "/api/seller/orders")).status, 403);
 
     let step = await seller.json("POST", "/api/seller/manual-delivery", {
       id: orderId,

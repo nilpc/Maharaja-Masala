@@ -28,7 +28,7 @@ import { useStore } from "@/context/StoreContext";
 import { apiFetch, apiPaged } from "@/lib/api";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { PaginationStrip } from "@/components/ui/PaginationStrip";
-import { AuthBox } from "./AuthBox";
+import { AccountRequired } from "./AccountRequired";
 
 const ADMIN_TABS = [
   ["orders", "Orders"],
@@ -225,37 +225,7 @@ export function AdminClient() {
     }
   }, [loadOrders, loadReport, session?.user?.seller, view]);
 
-  if (session === null) {
-    return (
-      <section className="wrap section page">
-        <SectionHeading eyebrow="Seller console" title="Store operations" level={1} />
-        <p role="status" style={{ color: "var(--muted)" }}>
-          Checking your session…
-        </p>
-      </section>
-    );
-  }
-
-  if (!session.user) {
-    return (
-      <section className="wrap section page">
-        <SectionHeading eyebrow="Seller console" title="Sign in as seller" level={1} />
-        <AuthBox />
-      </section>
-    );
-  }
-
-  if (!session.user.seller) {
-    return (
-      <section className="wrap section page">
-        <SectionHeading eyebrow="Restricted" title="Seller access required" level={1} />
-        <p>Sign in with the configured seller Google account to continue.</p>
-        <Link className="line" href="/account">
-          Back to account
-        </Link>
-      </section>
-    );
-  }
+  if (!session?.user?.seller) return <AccountRequired />;
 
   const saveOrderUpdate = async (e: React.FormEvent) => {
     e.preventDefault();

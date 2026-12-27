@@ -118,8 +118,7 @@ export function AuthBox({ onSuccess }: { onSuccess?: () => void }) {
       {googleOnly || testing ? (
         <>
           <p>
-            Continue with Google to track quotes, manage wholesale requests, or
-            open seller &amp; delivery partner consoles.
+            Continue with Google to manage quotes and track your orders.
           </p>
           <div ref={googleBtnRef} style={{ marginTop: 14 }} />
           {testing && !googleOnly && (
@@ -196,7 +195,7 @@ export function AuthBox({ onSuccess }: { onSuccess?: () => void }) {
           {!testing && session?.clientId && (
             <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid var(--edge)" }}>
               <p style={{ marginTop: 0, fontSize: 14, color: "var(--muted)" }}>
-                Or continue with Google (required for seller &amp; delivery partner consoles):
+                Or continue with Google
               </p>
               <div ref={googleBtnRef} />
             </div>
